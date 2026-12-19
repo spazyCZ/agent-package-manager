@@ -1,5 +1,6 @@
 import { Outlet, Link, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
+import CookieConsent from './CookieConsent';
 
 function Layout() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,6 +68,8 @@ function Layout() {
           </div>
         </div>
       </footer>
+
+      <CookieConsent />
     </div>
   );
 }

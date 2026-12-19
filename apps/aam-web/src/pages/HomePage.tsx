@@ -1,17 +1,22 @@
 import { Link } from 'react-router-dom';
 
+const GITHUB_URL = 'https://github.com/spazyCZ/agent-package-manager';
+
+// TODO: set the public Agentic Asset Hub URL once it exists. While empty, the team card shows no link.
+const HUB_URL = '';
+
 function HomePage() {
   return (
     <div>
       {/* Hero Section */}
       <section className="bg-gradient-to-br from-slate-900 to-slate-800 text-white py-20">
         <div className="container mx-auto px-4 text-center">
-          <h1 className="text-5xl font-bold mb-6">Agent Package Manager</h1>
+          <h1 className="text-5xl font-bold mb-6">Your skills. Your feed. Always up to date.</h1>
           <p className="text-xl text-slate-300 mb-8 max-w-2xl mx-auto">
-            The package registry for AI agents, skills, and tools. Discover, share, and manage agent
-            packages with ease.
+            Pull skills from any Git repo, see what changed upstream, and install them into Claude
+            Code, Cursor, Copilot and Codex. Open source.
           </p>
-          <div className="flex justify-center gap-4">
+          <div className="flex flex-wrap justify-center gap-4">
             <Link
               to="/search"
               className="bg-blue-600 hover:bg-blue-700 px-8 py-3 rounded-lg font-medium text-lg"
@@ -26,210 +31,14 @@ function HomePage() {
             >
               Documentation
             </a>
-          </div>
-        </div>
-      </section>
-
-      {/* Quick Start */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          <h2 className="text-3xl font-bold text-center mb-4">Quick Start</h2>
-          <p className="text-center text-slate-500 mb-12 max-w-2xl mx-auto">
-            Use AAM from the terminal or let your AI agent manage packages through the built-in MCP server.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-5xl mx-auto">
-            {/* CLI Column */}
-            <div>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-600 font-bold text-sm">
-                  &gt;_
-                </span>
-                <span className="font-semibold text-slate-800">CLI</span>
-                <span className="text-slate-400 text-sm">— run from your terminal</span>
-              </div>
-              <div className="bg-slate-900 rounded-lg p-6 text-white font-mono h-full">
-                <div className="text-slate-400 mb-2"># 1. Add a source repository</div>
-                <div className="text-green-400 mb-4">$ aam source add https://github.com/openai/skills</div>
-
-                <div className="text-slate-400 mb-2"># 2. List available packages</div>
-                <div className="text-green-400 mb-4">$ aam source list https://github.com/openai/skills</div>
-
-                <div className="text-slate-400 mb-2"># 3. Install the skill you need</div>
-                <div className="text-green-400">$ aam install spreadsheet</div>
-              </div>
-            </div>
-            {/* MCP Column */}
-            <div>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-violet-100 text-violet-600 font-bold text-sm">
-                  AI
-                </span>
-                <span className="font-semibold text-slate-800">MCP Server</span>
-                <span className="text-slate-400 text-sm">— built into the CLI</span>
-              </div>
-              <div className="bg-slate-900 rounded-lg p-6 text-white font-mono h-full">
-                <div className="text-slate-400 mb-2"># Start the MCP server for your IDE</div>
-                <div className="text-violet-400 mb-4">$ aam mcp serve</div>
-
-                <div className="text-slate-400 mb-2"># Then ask your AI agent:</div>
-                <div className="text-slate-300 italic">"Add the https://github.com/openai/skills source,</div>
-                <div className="text-slate-300 italic">&nbsp;show me what's available,</div>
-                <div className="text-slate-300 italic">&nbsp;and install the spreadsheet skill"</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Use Cases by Persona */}
-      <section className="py-24 bg-gradient-to-b from-slate-900 to-slate-800 text-white relative overflow-hidden">
-        <div className="container mx-auto px-4 relative z-10">
-          {/* Section Header */}
-          <div className="text-center mb-16">
-            <h2 className="text-4xl font-bold mb-4">
-              Built for Every Role in the AI Stack
-            </h2>
-            <p className="text-xl text-slate-300 max-w-3xl mx-auto leading-relaxed">
-              Whether you build skills, consume them, lead a team, or curate complete agent
-              stacks — AAM fits your workflow.
-            </p>
-          </div>
-
-          {/* 2x2 Persona Grid */}
-          <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
-
-            {/* Card 1: For Developers */}
-            <div className="bg-slate-800\/50 border border-emerald-500\/30 rounded-lg p-6">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="inline-flex items-center gap-2 bg-emerald-900\/40 border border-emerald-500\/30 rounded-full px-4 py-1">
-                  <span className="text-emerald-400 font-semibold text-xs uppercase tracking-wide">Developer</span>
-                </div>
-              </div>
-              <h3 className="text-xl font-semibold text-white mb-2">Package and Publish Your Skills</h3>
-              <p className="text-slate-300 text-sm mb-4 leading-relaxed">
-                Create, version, and share AI skills from your codebase. Treat agent artifacts
-                like any other software dependency.
-              </p>
-              <ul className="text-slate-300 text-sm space-y-2 mb-5">
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-400 mt-0.5">&#10003;</span>
-                  <span>Scaffold packages from existing code with <code className="text-emerald-400 font-mono text-xs">aam pkg create</code></span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-400 mt-0.5">&#10003;</span>
-                  <span>Semver versioning and automatic dependency resolution</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-400 mt-0.5">&#10003;</span>
-                  <span>Publish to local or remote registries with <code className="text-emerald-400 font-mono text-xs">aam pkg publish</code></span>
-                </li>
-              </ul>
-              <div className="bg-slate-950 rounded p-4 font-mono text-sm space-y-2">
-                <div className="text-slate-500"># Package your skill and publish</div>
-                <div className="text-emerald-400">$ aam pkg create my-code-review</div>
-                <div className="text-emerald-400">$ aam pkg publish</div>
-              </div>
-            </div>
-
-            {/* Card 2: For Teams */}
-            <div className="bg-slate-800\/50 border border-blue-500\/30 rounded-lg p-6">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="inline-flex items-center gap-2 bg-blue-900\/40 border border-blue-500\/30 rounded-full px-4 py-1">
-                  <span className="text-blue-400 font-semibold text-xs uppercase tracking-wide">Team</span>
-                </div>
-              </div>
-              <h3 className="text-xl font-semibold text-white mb-2">Standardize Skills Across Your Organization</h3>
-              <p className="text-slate-300 text-sm mb-4 leading-relaxed">
-                Private registries, shared configs, and consistent tooling so every team member
-                uses the same vetted skills.
-              </p>
-              <ul className="text-slate-300 text-sm space-y-2 mb-5">
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-400 mt-0.5">&#10003;</span>
-                  <span>Host a private team registry with <code className="text-blue-400 font-mono text-xs">aam registry init</code></span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-400 mt-0.5">&#10003;</span>
-                  <span>Shared <code className="text-blue-400 font-mono text-xs">aam-config.yaml</code> for team-wide defaults and policies</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-400 mt-0.5">&#10003;</span>
-                  <span>Package signing and security policies for trusted deployments</span>
-                </li>
-              </ul>
-              <div className="bg-slate-950 rounded p-4 font-mono text-sm space-y-2">
-                <div className="text-slate-500"># Set up a private team registry</div>
-                <div className="text-blue-400">$ aam registry init ~/team-registry</div>
-                <div className="text-blue-400">$ aam pkg publish --registry file:///team-registry</div>
-              </div>
-            </div>
-
-            {/* Card 3: For Skills Users */}
-            <div className="bg-slate-800\/50 border border-violet-500\/30 rounded-lg p-6">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="inline-flex items-center gap-2 bg-violet-900\/40 border border-violet-500\/30 rounded-full px-4 py-1">
-                  <span className="text-violet-400 font-semibold text-xs uppercase tracking-wide">Skills User</span>
-                </div>
-              </div>
-              <h3 className="text-xl font-semibold text-white mb-2">Discover and Install Ready-Made Skills</h3>
-              <p className="text-slate-300 text-sm mb-4 leading-relaxed">
-                One command to find, install, and deploy community skills. The same skill works
-                across Cursor, Claude, Copilot, and Codex.
-              </p>
-              <ul className="text-slate-300 text-sm space-y-2 mb-5">
-                <li className="flex items-start gap-2">
-                  <span className="text-violet-400 mt-0.5">&#10003;</span>
-                  <span>Search and install instantly with <code className="text-violet-400 font-mono text-xs">aam search</code> and <code className="text-violet-400 font-mono text-xs">aam install</code></span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-violet-400 mt-0.5">&#10003;</span>
-                  <span>Multi-platform deploy — same package works on every AI platform</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-violet-400 mt-0.5">&#10003;</span>
-                  <span>Browse and explore packages from the web registry</span>
-                </li>
-              </ul>
-              <div className="bg-slate-950 rounded p-4 font-mono text-sm space-y-2">
-                <div className="text-slate-500"># Find and install a community skill</div>
-                <div className="text-violet-400">$ aam search code-review</div>
-                <div className="text-violet-400">$ aam install @anthropic/code-review</div>
-              </div>
-            </div>
-
-            {/* Card 4: For AI Practitioners */}
-            <div className="bg-slate-800\/50 border border-amber-500\/30 rounded-lg p-6">
-              <div className="flex items-center gap-3 mb-3">
-                <div className="inline-flex items-center gap-2 bg-amber-900\/40 border border-amber-500\/30 rounded-full px-4 py-1">
-                  <span className="text-amber-400 font-semibold text-xs uppercase tracking-wide">AI Practitioner</span>
-                </div>
-              </div>
-              <h3 className="text-xl font-semibold text-white mb-2">Curate Complete Agent Bundles</h3>
-              <p className="text-slate-300 text-sm mb-4 leading-relaxed">
-                Combine skills, prompts, agents, and instructions into deployable packages.
-                Ship entire agent stacks to any supported platform.
-              </p>
-              <ul className="text-slate-300 text-sm space-y-2 mb-5">
-                <li className="flex items-start gap-2">
-                  <span className="text-amber-400 mt-0.5">&#10003;</span>
-                  <span>Bundle skills + prompts + agent configs into one package</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-amber-400 mt-0.5">&#10003;</span>
-                  <span>Dependency resolution — agent packages that reference skill packages</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-amber-400 mt-0.5">&#10003;</span>
-                  <span>Deploy complete agent stacks to Cursor, Claude, Copilot, or Codex</span>
-                </li>
-              </ul>
-              <div className="bg-slate-950 rounded p-4 font-mono text-sm space-y-2">
-                <div className="text-slate-500"># Install a full agent bundle with dependencies</div>
-                <div className="text-amber-400">$ aam install @team/security-audit-agent</div>
-                <div className="text-slate-400 text-xs mt-1">Resolves: 3 skills, 2 prompts, 1 agent config</div>
-              </div>
-            </div>
-
+            <a
+              href={GITHUB_URL}
+              className="bg-slate-700 hover:bg-slate-600 px-8 py-3 rounded-lg font-medium text-lg"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub
+            </a>
           </div>
         </div>
       </section>
@@ -458,7 +267,7 @@ function HomePage() {
                   <div className="text-slate-500"># Package two skills for your project</div>
                   <div className="text-white">$ <span className="text-cyan-400">aam</span> create-package --from-source anthropics/skills --artifacts code-review,test-gen</div>
                   <div className="text-slate-400 mt-1">
-                    Created <span className="text-emerald-400">@anthropic/code-review-skills</span> (aam.yaml + 5 files)<br />
+                    Created <span className="text-emerald-400">@community/code-review-skills</span> (aam.yaml + 5 files)<br />
                     Provenance: anthropics/skills @ <span className="text-yellow-400">a3f7c2d</span><br />
                     Checksums: SHA-256 for all artifact files<br />
                     <span className="text-emerald-400">Package ready.</span> Run <span className="text-cyan-400">aam pkg pack</span> to create archive.
@@ -495,6 +304,201 @@ function HomePage() {
         </div>
       </section>
 
+      {/* Quick Start */}
+      <section className="py-16">
+        <div className="container mx-auto px-4">
+          <h2 className="text-3xl font-bold text-center mb-4">Quick Start</h2>
+          <p className="text-center text-slate-500 mb-12 max-w-2xl mx-auto">
+            Use AAM from the terminal or let your AI agent manage packages through the built-in MCP server.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-5xl mx-auto">
+            {/* CLI Column */}
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-green-100 text-green-600 font-bold text-sm">
+                  &gt;_
+                </span>
+                <span className="font-semibold text-slate-800">CLI</span>
+                <span className="text-slate-400 text-sm">— run from your terminal</span>
+              </div>
+              <div className="bg-slate-900 rounded-lg p-6 text-white font-mono h-full">
+                <div className="text-slate-400 mb-2"># 1. Add a source repository</div>
+                <div className="text-green-400 mb-4">$ aam source add https://github.com/openai/skills</div>
+
+                <div className="text-slate-400 mb-2"># 2. List available packages</div>
+                <div className="text-green-400 mb-4">$ aam source list https://github.com/openai/skills</div>
+
+                <div className="text-slate-400 mb-2"># 3. Install the skill you need</div>
+                <div className="text-green-400">$ aam install spreadsheet</div>
+              </div>
+            </div>
+            {/* MCP Column */}
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-violet-100 text-violet-600 font-bold text-sm">
+                  AI
+                </span>
+                <span className="font-semibold text-slate-800">MCP Server</span>
+                <span className="text-slate-400 text-sm">— built into the CLI</span>
+              </div>
+              <div className="bg-slate-900 rounded-lg p-6 text-white font-mono h-full">
+                <div className="text-slate-400 mb-2"># Start the MCP server for your IDE</div>
+                <div className="text-violet-400 mb-4">$ aam mcp serve</div>
+
+                <div className="text-slate-400 mb-2"># Then ask your AI agent:</div>
+                <div className="text-slate-300 italic">"Add the https://github.com/openai/skills source,</div>
+                <div className="text-slate-300 italic">&nbsp;show me what's available,</div>
+                <div className="text-slate-300 italic">&nbsp;and install the spreadsheet skill"</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Use Cases by Persona */}
+      <section className="py-24 bg-gradient-to-b from-slate-900 to-slate-800 text-white relative overflow-hidden">
+        <div className="container mx-auto px-4 relative z-10">
+          {/* Section Header */}
+          <div className="text-center mb-16">
+            <h2 className="text-4xl font-bold mb-4">
+              Built for Every Role in the AI Stack
+            </h2>
+            <p className="text-xl text-slate-300 max-w-3xl mx-auto leading-relaxed">
+              Whether you build skills, consume them, lead a team, or curate complete agent
+              stacks — AAM fits your workflow.
+            </p>
+          </div>
+
+          {/* 2x2 Persona Grid */}
+          <div className="grid md:grid-cols-2 gap-8 max-w-5xl mx-auto">
+
+            {/* Card 1: For Developers */}
+            <div className="bg-slate-800\/50 border border-emerald-500\/30 rounded-lg p-6">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="inline-flex items-center gap-2 bg-emerald-900\/40 border border-emerald-500\/30 rounded-full px-4 py-1">
+                  <span className="text-emerald-400 font-semibold text-xs uppercase tracking-wide">Developer</span>
+                </div>
+              </div>
+              <h3 className="text-xl font-semibold text-white mb-2">Package and Publish Your Skills</h3>
+              <p className="text-slate-300 text-sm mb-4 leading-relaxed">
+                Create, version, and share AI skills from your codebase. Treat agent artifacts
+                like any other software dependency.
+              </p>
+              <ul className="text-slate-300 text-sm space-y-2 mb-5">
+                <li className="flex items-start gap-2">
+                  <span className="text-emerald-400 mt-0.5">&#10003;</span>
+                  <span>Scaffold packages from existing code with <code className="text-emerald-400 font-mono text-xs">aam pkg create</code></span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-emerald-400 mt-0.5">&#10003;</span>
+                  <span>Semver versioning and automatic dependency resolution</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-emerald-400 mt-0.5">&#10003;</span>
+                  <span>Publish to local or remote registries with <code className="text-emerald-400 font-mono text-xs">aam pkg publish</code></span>
+                </li>
+              </ul>
+              <div className="bg-slate-950 rounded p-4 font-mono text-sm space-y-2">
+                <div className="text-slate-500"># Package your skill and publish</div>
+                <div className="text-emerald-400">$ aam pkg create my-code-review</div>
+                <div className="text-emerald-400">$ aam pkg publish</div>
+              </div>
+            </div>
+
+            {/* Card 2: For Teams */}
+            <div className="bg-slate-800\/50 border border-blue-500\/30 rounded-lg p-6 flex flex-col">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="inline-flex items-center gap-2 bg-blue-900\/40 border border-blue-500\/30 rounded-full px-4 py-1">
+                  <span className="text-blue-400 font-semibold text-xs uppercase tracking-wide">Team</span>
+                </div>
+              </div>
+              <h3 className="text-xl font-semibold text-white mb-2">Using skills in a team?</h3>
+              <p className="text-slate-300 text-sm mb-4 leading-relaxed">
+                Approval, inventory and one-click revocation across Claude Code, Cursor, Copilot and
+                Codex come with Agentic Asset Hub, the team edition built on AAM.
+              </p>
+              {HUB_URL && (
+                <a
+                  href={HUB_URL}
+                  className="mt-auto self-start bg-blue-600 hover:bg-blue-700 px-5 py-2 rounded-lg font-medium text-sm"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Learn about Agentic Asset Hub
+                </a>
+              )}
+            </div>
+
+            {/* Card 3: For Skills Users */}
+            <div className="bg-slate-800\/50 border border-violet-500\/30 rounded-lg p-6">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="inline-flex items-center gap-2 bg-violet-900\/40 border border-violet-500\/30 rounded-full px-4 py-1">
+                  <span className="text-violet-400 font-semibold text-xs uppercase tracking-wide">Skills User</span>
+                </div>
+              </div>
+              <h3 className="text-xl font-semibold text-white mb-2">Discover and Install Ready-Made Skills</h3>
+              <p className="text-slate-300 text-sm mb-4 leading-relaxed">
+                One command to find, install, and deploy community skills. The same skill works
+                across Cursor, Claude, Copilot, and Codex.
+              </p>
+              <ul className="text-slate-300 text-sm space-y-2 mb-5">
+                <li className="flex items-start gap-2">
+                  <span className="text-violet-400 mt-0.5">&#10003;</span>
+                  <span>Search and install instantly with <code className="text-violet-400 font-mono text-xs">aam search</code> and <code className="text-violet-400 font-mono text-xs">aam install</code></span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-violet-400 mt-0.5">&#10003;</span>
+                  <span>Multi-platform deploy — same package works on every AI platform</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-violet-400 mt-0.5">&#10003;</span>
+                  <span>Browse and explore packages from the web registry</span>
+                </li>
+              </ul>
+              <div className="bg-slate-950 rounded p-4 font-mono text-sm space-y-2">
+                <div className="text-slate-500"># Find and install a community skill</div>
+                <div className="text-violet-400">$ aam search code-review</div>
+                <div className="text-violet-400">$ aam install @community/code-review</div>
+              </div>
+            </div>
+
+            {/* Card 4: For AI Practitioners */}
+            <div className="bg-slate-800\/50 border border-amber-500\/30 rounded-lg p-6">
+              <div className="flex items-center gap-3 mb-3">
+                <div className="inline-flex items-center gap-2 bg-amber-900\/40 border border-amber-500\/30 rounded-full px-4 py-1">
+                  <span className="text-amber-400 font-semibold text-xs uppercase tracking-wide">AI Practitioner</span>
+                </div>
+              </div>
+              <h3 className="text-xl font-semibold text-white mb-2">Curate Complete Agent Bundles</h3>
+              <p className="text-slate-300 text-sm mb-4 leading-relaxed">
+                Combine skills, prompts, agents, and instructions into deployable packages.
+                Ship entire agent stacks to any supported platform.
+              </p>
+              <ul className="text-slate-300 text-sm space-y-2 mb-5">
+                <li className="flex items-start gap-2">
+                  <span className="text-amber-400 mt-0.5">&#10003;</span>
+                  <span>Bundle skills + prompts + agent configs into one package</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-amber-400 mt-0.5">&#10003;</span>
+                  <span>Dependency resolution — agent packages that reference skill packages</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="text-amber-400 mt-0.5">&#10003;</span>
+                  <span>Deploy complete agent stacks to Cursor, Claude, Copilot, or Codex</span>
+                </li>
+              </ul>
+              <div className="bg-slate-950 rounded p-4 font-mono text-sm space-y-2">
+                <div className="text-slate-500"># Install a full agent bundle with dependencies</div>
+                <div className="text-amber-400">$ aam install @team/security-audit-agent</div>
+                <div className="text-slate-400 text-xs mt-1">Resolves: 3 skills, 2 prompts, 1 agent config</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
       {/* Features */}
       <section className="py-16 bg-white">
         <div className="container mx-auto px-4">
@@ -523,9 +527,9 @@ function HomePage() {
               <div className="w-16 h-16 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
                 🔐
               </div>
-              <h3 className="text-xl font-semibold mb-2">Secure & Verified</h3>
+              <h3 className="text-xl font-semibold mb-2">Integrity You Can Check</h3>
               <p className="text-slate-600">
-                All packages are verified and signed. Trust the code you install.
+                SHA-256 checksums for every file. aam verify shows local changes before you upgrade.
               </p>
             </div>
           </div>

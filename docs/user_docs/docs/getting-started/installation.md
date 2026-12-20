@@ -119,7 +119,7 @@ aam config set default_platform cursor
 | **Cursor** | `cursor` | `.cursor/skills/`, `.cursor/rules/`, `.cursor/prompts/` |
 | **Claude** | `claude` | `.claude/skills/`, `CLAUDE.md` |
 | **GitHub Copilot** | `copilot` | `.github/copilot-skills/`, `.github/copilot-instructions.md` |
-| **OpenAI Codex** | `codex` | `.codex/skills/` |
+| **OpenAI Codex** | `codex` | `.agents/skills/`, `AGENTS.md` |
 
 You can always override this per-command with `--platform`:
 

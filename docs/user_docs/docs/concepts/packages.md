@@ -98,7 +98,7 @@ platforms:
   claude:
     merge_instructions: true    # merge into CLAUDE.md
   codex:
-    skill_scope: user           # deploy to ~/.codex/skills/
+    skill_scope: user           # deploy to ~/.agents/skills/
 
 # Quality: tests and evals (optional)
 quality:

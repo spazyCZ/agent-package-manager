@@ -387,13 +387,20 @@ class ClaudeAdapter:
     # Undeploy and list
     # ------------------------------------------------------------------
 
-    def undeploy(self, artifact_name: str, artifact_type: str) -> None:
+    def undeploy(
+        self,
+        artifact_name: str,
+        artifact_type: str,
+        config: dict[str, str] | None = None,
+    ) -> None:
         """Remove a deployed artifact.
 
         Args:
             artifact_name: Name of the artifact.
             artifact_type: One of skill, agent, prompt, instruction,
                 command, rule, hook, mcp.
+            config: Deploy config (e.g. ``skill_scope``). Used by adapters
+                with scoped skill roots; ignored otherwise.
         """
         fs_name = self._artifact_fs_name(artifact_name)
 

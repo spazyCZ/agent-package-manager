@@ -26,7 +26,7 @@ from rich.panel import Panel
 from aam_cli.adapters.base import PlatformAdapter
 from aam_cli.core.autodiscovery import discover_artifacts
 from aam_cli.core.config import AamConfig
-from aam_cli.core.manifest import load_manifest_universal
+from aam_cli.core.manifest import PackageManifest, load_manifest_universal
 from aam_cli.core.resolver import ResolvedPackage
 from aam_cli.core.workspace import (
     LockedPackage,
@@ -699,6 +699,29 @@ def migrate_install_dir(project_dir: Path | None = None) -> bool:
     return True
 
 
+def platform_deploy_config(
+    manifest: PackageManifest, platform_name: str
+) -> dict[str, str]:
+    """Build the adapter config shared by deploy and undeploy.
+
+    ``skill_scope`` comes from the manifest's ``platforms.<platform_name>``
+    block and defaults to ``project`` when the block is missing, so
+    uninstall cleans exactly the root that install wrote to.
+
+    Args:
+        manifest: The package manifest.
+        platform_name: Adapter/platform name (e.g. ``cursor``, ``codex``).
+
+    Returns:
+        Config dict with ``package_name`` and ``skill_scope``.
+    """
+    platform_cfg = manifest.platforms.get(platform_name)
+    return {
+        "package_name": manifest.name,
+        "skill_scope": platform_cfg.skill_scope if platform_cfg else "project",
+    }
+
+
 def _deploy_package(
     package_dir: Path,
     adapter: PlatformAdapter,
@@ -715,8 +738,16 @@ def _deploy_package(
     """
     manifest = load_manifest_universal(package_dir)
 
-    # Include package name so adapters can namespace deployed artifacts
-    config_dict: dict[str, str] = {"package_name": manifest.name}
+    # -----
+    # Package name (for namespacing) and skill_scope from
+    # platforms.<adapter.name>; scope defaults to "project".
+    # -----
+    config_dict = platform_deploy_config(manifest, adapter.name)
+
+    logger.debug(
+        f"Deploy config for {adapter.name}: "
+        f"skill_scope={config_dict['skill_scope']}"
+    )
 
     # -----
     # Resolve artifacts via auto-discovery if not explicitly declared

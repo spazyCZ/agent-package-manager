@@ -308,12 +308,15 @@ cat CLAUDE.md
 **Solutions:**
 
 ```bash
-# Check skill location
-ls .codex/skills/
+# Check skill location (project scope, then user scope)
+ls .agents/skills/
+ls ~/.agents/skills/
+
+# Older AAM versions deployed here (legacy)
 ls ~/.codex/skills/
 
 # Verify SKILL.md
-cat .codex/skills/*/SKILL.md
+cat .agents/skills/*/SKILL.md
 
 # Check scope
 aam config get platforms.codex.skill_scope

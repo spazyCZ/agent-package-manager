@@ -18,6 +18,7 @@ from rich.prompt import Confirm
 
 from aam_cli.adapters.factory import create_adapter
 from aam_cli.core.config import load_config
+from aam_cli.core.installer import platform_deploy_config
 from aam_cli.core.manifest import load_manifest
 from aam_cli.core.workspace import (
     get_packages_dir,
@@ -131,8 +132,10 @@ def uninstall(ctx: click.Context, package: str, is_global: bool) -> None:
 
             console.print(f"\nRemoving deployed artifacts from {config.default_platform}...")
 
+            undeploy_config = platform_deploy_config(manifest, adapter.name)
+
             for artifact_type, ref in manifest.all_artifacts:
-                adapter.undeploy(ref.name, artifact_type)
+                adapter.undeploy(ref.name, artifact_type, undeploy_config)
                 console.print(f"  [green]✓[/green] Removed {artifact_type}: {ref.name}")
 
         except Exception as exc:

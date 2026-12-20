@@ -131,8 +131,12 @@ def uninstall(ctx: click.Context, package: str, is_global: bool) -> None:
 
             console.print(f"\nRemoving deployed artifacts from {config.default_platform}...")
 
+            # Same package_name the installer passed at deploy time, so
+            # adapters can locate package-namespaced artifacts
+            undeploy_config = {"package_name": manifest.name}
+
             for artifact_type, ref in manifest.all_artifacts:
-                adapter.undeploy(ref.name, artifact_type)
+                adapter.undeploy(ref.name, artifact_type, undeploy_config)
                 console.print(f"  [green]✓[/green] Removed {artifact_type}: {ref.name}")
 
         except Exception as exc:

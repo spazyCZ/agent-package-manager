@@ -15,6 +15,8 @@ import json
 import logging
 from pathlib import Path
 
+import pytest
+
 from aam_cli.adapters.claude import ClaudeAdapter
 from aam_cli.adapters.codex import CodexAdapter
 from aam_cli.adapters.copilot import CopilotAdapter
@@ -23,6 +25,7 @@ from aam_cli.converters.mappings import (
     HOOK_EVENT_TO_PLATFORM,
     SUPPORTED_HOOK_EVENTS,
 )
+from aam_cli.core.manifest import ArtifactRef
 
 logger = logging.getLogger(__name__)
 
@@ -588,3 +591,96 @@ class TestHookEventMappings:
         """session_end event now has Copilot support."""
         assert "copilot" in HOOK_EVENT_TO_PLATFORM["session_end"]
         assert HOOK_EVENT_TO_PLATFORM["session_end"]["copilot"] == "sessionEnd"
+
+
+################################################################################
+#                                                                              #
+# TEST: command deploy → uninstall round trip (Cursor, Codex)                  #
+#                                                                              #
+################################################################################
+
+# Same shape as the config the installer passes to deploy_command
+_CMD_CONFIG = {"package_name": "@scope/pkg", "skill_scope": "project"}
+
+
+def _deploy_simple_command(
+    adapter: CursorAdapter | CodexAdapter, tmp_path: Path
+) -> Path:
+    """Deploy a variable-free command through deploy_command."""
+    src = tmp_path / "src-commands" / "my-cmd.md"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_text("# My command\n\nDo the thing.\n", encoding=_UTF8)
+    ref = ArtifactRef(
+        name="my-cmd", path="commands/my-cmd.md", description="My command"
+    )
+    return adapter.deploy_command(src, ref, _CMD_CONFIG)
+
+
+def _skills_root(adapter: CursorAdapter | CodexAdapter) -> Path:
+    if isinstance(adapter, CursorAdapter):
+        return adapter.cursor_dir / "skills"
+    return adapter.codex_dir / "skills"
+
+
+@pytest.mark.parametrize("setup", [_setup_cursor, _setup_codex], ids=["cursor", "codex"])
+class TestCommandUndeployRoundTrip:
+    """Commands deployed as ``<safe_pkg>:<name>`` skills are removed on uninstall."""
+
+    def test_unit_undeploy_bare_name_removes_namespaced_dir(
+        self, tmp_path: Path, setup
+    ) -> None:
+        """undeploy(<bare name>, "command", config) removes <pkg>:<name>/."""
+        adapter = setup(tmp_path)
+        deployed = _deploy_simple_command(adapter, tmp_path)
+        assert deployed == _skills_root(adapter) / "scope--pkg:my-cmd"
+        assert deployed.is_dir()
+
+        adapter.undeploy("my-cmd", "command", _CMD_CONFIG)
+
+        assert not deployed.exists()
+
+    def test_unit_undeploy_prefixed_name_with_config(
+        self, tmp_path: Path, setup
+    ) -> None:
+        """An already-prefixed name is not prefixed a second time."""
+        adapter = setup(tmp_path)
+        deployed = _deploy_simple_command(adapter, tmp_path)
+
+        adapter.undeploy("scope--pkg:my-cmd", "command", _CMD_CONFIG)
+
+        assert not deployed.exists()
+
+    def test_unit_undeploy_command_keeps_same_named_skill(
+        self, tmp_path: Path, setup
+    ) -> None:
+        """Undeploying a command leaves an unrelated skill of the same name."""
+        adapter = setup(tmp_path)
+        deployed = _deploy_simple_command(adapter, tmp_path)
+        skill = _skills_root(adapter) / "my-cmd"
+        skill.mkdir()
+        (skill / "SKILL.md").write_text("# Skill", encoding=_UTF8)
+
+        adapter.undeploy("my-cmd", "command", _CMD_CONFIG)
+
+        assert not deployed.exists()
+        assert skill.is_dir()
+
+
+def test_unit_cursor_undeploy_parameterized_command_round_trip(
+    tmp_path: Path,
+) -> None:
+    """A templated command deployed to .cursor/prompts/ is removed by bare name."""
+    adapter = _setup_cursor(tmp_path)
+    src = tmp_path / "src-commands" / "tmpl.md"
+    src.parent.mkdir(parents=True)
+    src.write_text(
+        "---\nvariables:\n  - name: target\n---\n\nReview {{target}}.\n",
+        encoding=_UTF8,
+    )
+    ref = ArtifactRef(name="tmpl", path="commands/tmpl.md", description="Tmpl")
+    deployed = adapter.deploy_command(src, ref, _CMD_CONFIG)
+    assert deployed == adapter.cursor_dir / "prompts" / "tmpl.md"
+
+    adapter.undeploy("tmpl", "command", _CMD_CONFIG)
+
+    assert not deployed.exists()

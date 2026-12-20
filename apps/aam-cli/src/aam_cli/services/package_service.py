@@ -267,8 +267,12 @@ def uninstall_package(
             manifest = load_manifest_universal(pkg_dir)
             adapter = CursorAdapter(effective_dir)
 
+            # Same package_name the installer passed at deploy time, so
+            # adapters can locate package-namespaced artifacts
+            undeploy_config = {"package_name": manifest.name}
+
             for artifact_type, ref in manifest.all_artifacts:
-                adapter.undeploy(ref.name, artifact_type)
+                adapter.undeploy(ref.name, artifact_type, undeploy_config)
                 files_removed += 1
 
         except Exception as exc:

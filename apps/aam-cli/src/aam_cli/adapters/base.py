@@ -167,12 +167,20 @@ class PlatformAdapter(Protocol):
         """
         ...
 
-    def undeploy(self, artifact_name: str, artifact_type: str) -> None:
+    def undeploy(
+        self,
+        artifact_name: str,
+        artifact_type: str,
+        config: dict[str, str] | None = None,
+    ) -> None:
         """Remove a deployed artifact.
 
         Args:
             artifact_name: Name of the artifact to remove.
             artifact_type: Type of artifact (skill, agent, command, instruction).
+            config: Platform config used at deploy time, including
+                ``package_name``; adapters that namespace deployed artifacts
+                by package use it to find them.
         """
         ...
 

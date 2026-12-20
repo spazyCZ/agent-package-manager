@@ -235,9 +235,10 @@ class CursorAdapter:
             return dest
 
         pkg_name = config.get("package_name", "unknown")
-        safe_pkg = pkg_name.lstrip("@").replace("/", "--")
-        safe_name = self._artifact_fs_name(cmd_ref.name)
-        skill_dir = self.cursor_dir / "skills" / f"{safe_pkg}:{safe_name}"
+        skill_dir = (
+            self.cursor_dir / "skills"
+            / self._command_skill_dir_name(cmd_ref.name, pkg_name)
+        )
 
         logger.info(f"Deploying command '{cmd_ref.name}' -> {skill_dir}")
         skill_dir.mkdir(parents=True, exist_ok=True)
@@ -391,13 +392,20 @@ class CursorAdapter:
     # Undeploy and list
     # ------------------------------------------------------------------
 
-    def undeploy(self, artifact_name: str, artifact_type: str) -> None:
+    def undeploy(
+        self,
+        artifact_name: str,
+        artifact_type: str,
+        config: dict[str, str] | None = None,
+    ) -> None:
         """Remove a deployed artifact.
 
         Args:
             artifact_name: Name of the artifact.
             artifact_type: One of skill, agent, prompt, instruction,
                 command, rule, hook, mcp.
+            config: Platform config used at deploy time; its
+                ``package_name`` key locates namespaced command directories.
         """
         fs_name = self._artifact_fs_name(artifact_name)
 
@@ -426,7 +434,11 @@ class CursorAdapter:
             if prompt_path.is_file():
                 prompt_path.unlink()
                 logger.info(f"Removed command (template): {prompt_path}")
-            skill_path = self.cursor_dir / "skills" / fs_name
+            # Simple commands live in a namespaced skills dir
+            skill_path = (
+                self.cursor_dir / "skills"
+                / self._undeploy_command_dir_name(artifact_name, config)
+            )
             if skill_path.is_dir():
                 shutil.rmtree(skill_path)
                 logger.info(f"Removed command directory: {skill_path}")
@@ -604,6 +616,36 @@ class CursorAdapter:
         content = cmd_path.read_text(encoding="utf-8")
         fm, _ = parse_frontmatter(content)
         return bool(fm.get("variables"))
+
+    def _command_skill_dir_name(self, artifact_name: str, package_name: str) -> str:
+        """Build the ``<safe_pkg>:<safe_name>`` directory name for a command.
+
+        Used by ``deploy_command`` so ``undeploy`` can rebuild the same name.
+        """
+        safe_pkg = package_name.lstrip("@").replace("/", "--")
+        safe_name = self._artifact_fs_name(artifact_name)
+        return f"{safe_pkg}:{safe_name}"
+
+    def _undeploy_command_dir_name(
+        self,
+        artifact_name: str,
+        config: dict[str, str] | None,
+    ) -> str:
+        """Resolve the skills-dir name of a deployed command for undeploy.
+
+        With ``package_name`` in *config*, returns the same
+        ``<safe_pkg>:<safe_name>`` name that ``deploy_command`` wrote,
+        unless *artifact_name* already carries that prefix. Without it,
+        *artifact_name* is assumed to be the deployed name already.
+        """
+        fs_name = self._artifact_fs_name(artifact_name)
+        package_name = (config or {}).get("package_name")
+        if not package_name:
+            return fs_name
+        safe_pkg = package_name.lstrip("@").replace("/", "--")
+        if fs_name.startswith(f"{safe_pkg}:"):
+            return fs_name
+        return self._command_skill_dir_name(artifact_name, package_name)
 
     def _artifact_fs_name(self, artifact_name: str) -> str:
         """Convert an artifact name to a filesystem-safe name.

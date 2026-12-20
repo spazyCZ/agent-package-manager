@@ -443,6 +443,24 @@ class TestSkillConversion:
         assert (target / "SKILL.md").is_file()
         assert (target / "config.yaml").is_file()
 
+    def test_force_backup_is_not_rediscovered(self, tmp_path: Path) -> None:
+        """A ``--force`` backup (``<name>.bak/``) is not converted as a skill."""
+        _write_file(tmp_path / ".cursor" / "skills" / "review" / "SKILL.md", "# v2")
+        _write_file(tmp_path / ".agents" / "skills" / "review" / "SKILL.md", "# v1")
+
+        # Codex target exists -> --force renames it to review.bak/
+        run_conversion(tmp_path, "cursor", "codex", artifact_type="skill", force=True)
+        backup = tmp_path / ".agents" / "skills" / "review.bak"
+        assert (backup / "SKILL.md").is_file()
+
+        # Converting from Codex must not pick up the backup
+        report = run_conversion(tmp_path, "codex", "copilot", artifact_type="skill")
+
+        sources = [r.source_path for r in report.results if r.artifact_type == "skill"]
+        assert not any(".bak" in s for s in sources), sources
+        assert not (tmp_path / ".github" / "skills" / "review.bak").exists()
+        assert (tmp_path / ".github" / "skills" / "review" / "SKILL.md").is_file()
+
     def test_nested_cursor_skill_preserves_path_for_codex(
         self, tmp_path: Path
     ) -> None:

@@ -30,8 +30,9 @@ Skills are copied as-is to `.agents/skills/` or `~/.agents/skills/`. The entire
 skill directory structure is preserved.
 
 > **Note:** Older installs may still live under `~/.codex/skills/`. AAM
-> continues to find and remove skills there on undeploy, but new deploys
-> use `.agents/skills/` (or `~/.agents/skills/` for user scope).
+> still lists skills there, and uninstall removes a skill from it only when
+> the skill is not found in its configured scope. New deploys use
+> `.agents/skills/` (or `~/.agents/skills/` for user scope).
 
 **Source structure:**
 

@@ -41,6 +41,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from aam_cli.adapters.factory import normalize_platform
+
 ################################################################################
 #                                                                              #
 # LOGGING                                                                      #
@@ -76,6 +78,34 @@ EXCLUDED_DIRS: set[str] = {
 
 # All recognised platform identifiers (used for validation & filtering)
 KNOWN_PLATFORMS: set[str] = {"cursor", "codex", "copilot", "claude-code", "claude"}
+
+# Top-level directory -> (platform, source_dir) for skill paths. Shared by
+# local (`_detect_skills`) and remote/source (`scan_directory`) scans.
+SKILL_PLATFORM_DIRS: tuple[tuple[str, str], ...] = (
+    (".cursor", "cursor"),
+    (".github", "copilot"),
+    (".claude", "claude-code"),
+    (".agents", "codex"),
+    (".codex", "codex"),  # legacy Codex location
+)
+
+
+def _skill_platform(rel_path: Path) -> tuple[str | None, str]:
+    """Classify a skill path by its top-level platform directory.
+
+    Args:
+        rel_path: Skill path relative to the scan root.
+
+    Returns:
+        ``(platform, source_dir)``; ``(None, "")`` when not under a
+        known platform directory.
+    """
+    parts = rel_path.parts
+    if parts:
+        for source_dir, platform in SKILL_PLATFORM_DIRS:
+            if parts[0] == source_dir:
+                return platform, source_dir
+    return None, ""
 
 ################################################################################
 #                                                                              #
@@ -150,30 +180,7 @@ def _detect_skills(root: Path) -> list[DetectedArtifact]:
         # -----
         # Determine platform and source directory from path
         # -----
-        platform: str | None = None
-        source_dir = ""
-        str_path = str(rel)
-        if str_path.startswith(".cursor/skills/") or str_path.startswith(".cursor/"):
-            platform = "cursor"
-            source_dir = ".cursor"
-        elif str_path.startswith(".github/skills/") or str_path.startswith(
-            ".github/"
-        ):
-            platform = "copilot"
-            source_dir = ".github"
-        elif str_path.startswith(".claude/skills/") or str_path.startswith(
-            ".claude/"
-        ):
-            platform = "claude-code"
-            source_dir = ".claude"
-        elif str_path.startswith(".agents/skills/") or str_path.startswith(
-            ".agents/"
-        ):
-            platform = "codex"
-            source_dir = ".agents"
-        elif str_path.startswith(".codex/skills/") or str_path.startswith(".codex/"):
-            platform = "codex"
-            source_dir = ".codex"
+        platform, source_dir = _skill_platform(rel)
 
         artifacts.append(
             DetectedArtifact(
@@ -538,15 +545,7 @@ def scan_directory(
             skill_rel = dirpath.relative_to(scan_root)
 
             # Determine platform from path
-            platform: str | None = None
-            source_dir = ""
-            path_str = str(skill_rel)
-            if path_str.startswith(".cursor"):
-                platform = "cursor"
-                source_dir = ".cursor"
-            elif path_str.startswith(".codex"):
-                platform = "codex"
-                source_dir = ".codex"
+            platform, source_dir = _skill_platform(skill_rel)
 
             # -----
             # Extract description from first line of SKILL.md
@@ -737,7 +736,8 @@ def scan_project(
         platforms: Optional list of platform names to filter results.
             Only artifacts belonging to these platforms are returned.
             Pass ``None`` or an empty list to return all artifacts.
-            Valid values: ``cursor``, ``copilot``, ``claude``, ``codex``.
+            Valid values: ``cursor``, ``copilot``, ``claude-code``,
+            ``codex`` (legacy ``claude`` is accepted as ``claude-code``).
 
     Returns:
         List of :class:`DetectedArtifact` instances found in the project.
@@ -758,7 +758,7 @@ def scan_project(
     # Apply platform filter if specified
     # -----
     if platforms:
-        platform_set = {p.lower() for p in platforms}
+        platform_set = {normalize_platform(p.lower()) for p in platforms}
         before_count = len(artifacts)
         artifacts = [
             a for a in artifacts

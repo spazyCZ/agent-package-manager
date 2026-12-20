@@ -267,7 +267,9 @@ def _find_skills(
 ) -> tuple[list[tuple[Path, Path]], list[ConversionResult]]:
     """Find skill directories for a given source platform.
 
-    Walks each configured source root recursively for ``SKILL.md``.
+    Walks each configured source root recursively for ``SKILL.md``,
+    ignoring ``*.bak`` directories (the backups ``--force`` leaves next to
+    an overwritten target), so a backup is never converted as a skill.
     When the same relative path appears under multiple roots (for example
     ``.cursor/skills/x`` and ``.agents/skills/x``), prefers the
     platform-specific root listed first in ``SKILL_SOURCE_ROOTS`` and
@@ -297,9 +299,13 @@ def _find_skills(
                 continue
             skill_dir = skill_md.parent
             try:
-                rel_within_root = str(skill_dir.relative_to(source_root))
+                rel_within = skill_dir.relative_to(source_root)
             except ValueError:
                 continue
+            if any(part.endswith(".bak") for part in rel_within.parts):
+                logger.debug(f"Skipping backup skill directory: {skill_dir}")
+                continue
+            rel_within_root = str(rel_within)
 
             rel_source = str(skill_dir.relative_to(root))
             if rel_within_root in seen_rel:

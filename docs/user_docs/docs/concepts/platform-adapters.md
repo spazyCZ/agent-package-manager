@@ -387,8 +387,10 @@ platforms:
 ### Skill Deployment
 
 Codex natively supports the SKILL.md format. Skills deploy to `.agents/skills/`
-(project) or `~/.agents/skills/` (user). Legacy `~/.codex/skills/` is still
-recognized on undeploy and listing so older installs can be cleaned up.
+(project) or `~/.agents/skills/` (user). Uninstall removes a skill only from
+the root its `skill_scope` selects; legacy `~/.codex/skills/` is still listed
+and is cleaned only when the skill is absent from that scoped root, so older
+installs can be removed.
 
 ```
 .agents/skills/
@@ -428,10 +430,13 @@ You are an ASVC compliance auditor...
 ```
 my-project/
 ├── AGENTS.md                    # Merged agents + instructions
+└── .agents/
+    └── skills/                  # skill_scope: project (default)
+        ├── author--asvc-report/
+        └── author--generic-auditor/
+~/.agents/
+└── skills/                      # skill_scope: user
 ~/.codex/
-├── skills/
-│   ├── author--asvc-report/
-│   └── author--generic-auditor/
 └── prompts/
     ├── audit-finding.md
     └── audit-summary.md
@@ -530,8 +535,10 @@ ls .claude/skills/
 # Check merged file
 cat AGENTS.md | grep "BEGIN AAM"
 
-# List skills (user-level)
+# List skills (project scope)
 ls .agents/skills/
+
+# List skills (user scope)
 ls ~/.agents/skills/
 ```
 

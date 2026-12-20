@@ -7,7 +7,8 @@ Deploys AAM artifacts into the OpenAI Codex filesystem structure:
   - Commands     → scoped skills root as ``<pkg>:<name>/``
   - Instructions → ``AGENTS.md`` (marker-delimited section)
 
-Legacy ``~/.codex/skills/`` is still scanned on undeploy/list for cleanup.
+Legacy ``~/.codex/skills/`` is still listed, and undeploy falls back to it
+only when nothing exists at the scoped path (pre-``.agents`` installs).
 Prompts remain under ``~/.codex/prompts/``.
 
 UAAPS v0.5.0: prompts merged into commands.
@@ -89,8 +90,34 @@ class CodexAdapter:
             return self.agents_user_dir / "skills"
         return self.project_root / ".agents" / "skills"
 
+    def _remove_skill_dir(
+        self, fs_name: str, config: dict[str, str] | None, label: str
+    ) -> None:
+        """Remove ``<fs_name>/`` from the configured skill scope only.
+
+        Only the root selected by ``skill_scope`` is touched, so a project
+        install and a user install with the same name stay independent.
+        The legacy ``~/.codex/skills/`` root is cleaned only as an explicit
+        migration case: when nothing exists at the scoped path.
+
+        Args:
+            fs_name: Filesystem-safe artifact directory name.
+            config: Deploy config with ``skill_scope`` (default ``project``).
+            label: Artifact kind for log messages (``skill`` or ``command``).
+        """
+        scoped = self._skills_base(config or {}) / fs_name
+        if scoped.is_dir():
+            shutil.rmtree(scoped)
+            logger.info(f"Removed {label} directory: {scoped}")
+            return
+
+        legacy = self.codex_dir / "skills" / fs_name
+        if legacy.is_dir():
+            shutil.rmtree(legacy)
+            logger.info(f"Removed legacy {label} directory: {legacy}")
+
     def _skill_search_roots(self) -> list[Path]:
-        """Return skill roots to check for undeploy/list (incl. legacy).
+        """Return skill roots to scan for list_deployed (incl. legacy).
 
         Returns:
             Ordered list of skill directory roots that may contain artifacts.
@@ -351,36 +378,34 @@ class CodexAdapter:
     # Undeploy and list
     # ------------------------------------------------------------------
 
-    def undeploy(self, artifact_name: str, artifact_type: str) -> None:
+    def undeploy(
+        self,
+        artifact_name: str,
+        artifact_type: str,
+        config: dict[str, str] | None = None,
+    ) -> None:
         """Remove a deployed artifact.
 
         Args:
             artifact_name: Name of the artifact.
             artifact_type: One of skill, agent, prompt, instruction,
                 command, rule, hook, mcp.
+            config: Deploy config; ``skill_scope`` selects which skills
+                root is cleaned (default ``project``).
         """
         fs_name = self._artifact_fs_name(artifact_name)
 
         logger.info(f"Undeploying {artifact_type} '{artifact_name}' from codex")
 
         if artifact_type == "skill":
-            # Check project, user, and legacy roots so old installs can be removed
-            for skills_root in self._skill_search_roots():
-                path = skills_root / fs_name
-                if path.is_dir():
-                    shutil.rmtree(path)
-                    logger.info(f"Removed skill directory: {path}")
+            self._remove_skill_dir(fs_name, config, "skill")
 
         elif artifact_type in ("agent", "instruction"):
             agents_md = self.project_root / "AGENTS.md"
             self._remove_marker_section(agents_md, artifact_name, artifact_type)
 
         elif artifact_type in ("prompt", "command"):
-            for skills_root in self._skill_search_roots():
-                path = skills_root / fs_name
-                if path.is_dir():
-                    shutil.rmtree(path)
-                    logger.info(f"Removed command directory: {path}")
+            self._remove_skill_dir(fs_name, config, "command")
             prompt_path = self.codex_dir / "prompts" / f"{fs_name}.md"
             if prompt_path.is_file():
                 prompt_path.unlink()

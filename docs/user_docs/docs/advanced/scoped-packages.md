@@ -170,7 +170,7 @@ Scoped packages use the **double-hyphen convention** in filesystems:
 .github/skills/alice--my-agent/
 
 # Codex
-.codex/skills/alice--my-agent/
+.agents/skills/alice--my-agent/
 ```
 
 ### Registry Storage

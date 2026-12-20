@@ -244,7 +244,7 @@ Here's where each artifact type deploys on each platform:
 | **Cursor** | `.cursor/skills/<name>/` | SKILL.md (native) |
 | **Claude** | `.aam/packages/<pkg>/skills/<name>/` | SKILL.md (referenced) |
 | **Copilot** | `.github/skills/<name>/` | SKILL.md (native) |
-| **Codex** | `.codex/skills/<name>/` | SKILL.md (native) |
+| **Codex** | `.agents/skills/<name>/` | SKILL.md (native) |
 
 ### Agents
 
@@ -327,7 +327,7 @@ platforms:
     skill_location: .github/skills    # Where to deploy skills (default)
 
   codex:
-    skill_scope: user                 # Deploy skills to ~/.codex/skills/ (not project)
+    skill_scope: user                 # Deploy skills to ~/.agents/skills/ (not project)
 ```
 
 ### User-Level Configuration (~/.aam/config.yaml)
@@ -623,7 +623,7 @@ aam config get platforms
 
 | Artifact | Cursor | Claude | Copilot | Codex |
 |----------|--------|--------|---------|-------|
-| Skill | `.cursor/skills/` | Referenced | `.github/skills/` | `.codex/skills/` |
+| Skill | `.cursor/skills/` | Referenced | `.github/skills/` | `.agents/skills/` |
 | Agent | `.cursor/rules/*.mdc` | `CLAUDE.md` | `.github/copilot-instructions.md` | `.codex/agents/` |
 | Prompt | `.cursor/prompts/` | Referenced | `.github/prompts/` | `.codex/prompts/` |
 | Instruction | `.cursor/rules/*.mdc` | `CLAUDE.md` | `.github/copilot-instructions.md` | `.codex/instructions/` |

@@ -26,13 +26,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Codex install: skills and command-skills deploy to `.agents/skills/`
   (project) or `~/.agents/skills/` (user) via package
   `platforms.codex.skill_scope` (default `project`). Legacy
-  `~/.codex/skills/` remains searchable for undeploy/list.
+  `~/.codex/skills/` is still listed, and undeploy falls back to it only
+  when the skill is absent from the scoped root.
 - Cursor install: `platforms.cursor.skill_scope` is honored
   (`.cursor/skills/` vs `~/.cursor/skills/`).
 - Installer passes `skill_scope` from the package manifest into adapter
-  deploy config.
+  deploy config, and uninstall passes the same scope to `undeploy()`, so
+  removing a project install never deletes a same-named user install
+  (and vice versa).
 
 ### Fixed
 
 - Scanner platform tagging for `.github/skills/`, `.claude/skills/`,
-  `.agents/skills/`, and legacy `.codex/skills/`.
+  `.agents/skills/`, and legacy `.codex/skills/`, in both local project
+  scans and remote/source scans (`scan_directory`).
+- `--platform claude` is accepted as an alias of `claude-code` when
+  filtering detected artifacts (e.g. `aam pkg create`).
+- `convert --force` backups (`<name>.bak/`) are no longer rediscovered
+  and converted as skills.

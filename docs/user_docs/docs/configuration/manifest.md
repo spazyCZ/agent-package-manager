@@ -617,7 +617,7 @@ platforms:
   claude:
     merge_instructions: true
   codex:
-    skill_scope: user  # Deploy to ~/.codex/skills/
+    skill_scope: user  # Deploy to ~/.agents/skills/
 ```
 
 ## Section: `quality`

@@ -77,8 +77,26 @@ class CursorAdapter:
             return self.cursor_user_dir / "skills"
         return self.cursor_dir / "skills"
 
+    def _remove_skill_dir(
+        self, fs_name: str, config: dict[str, str] | None, label: str
+    ) -> None:
+        """Remove ``<fs_name>/`` from the configured skill scope only.
+
+        Only the root selected by ``skill_scope`` is touched, so a project
+        install and a user install with the same name stay independent.
+
+        Args:
+            fs_name: Filesystem-safe artifact directory name.
+            config: Deploy config with ``skill_scope`` (default ``project``).
+            label: Artifact kind for log messages (``skill`` or ``command``).
+        """
+        path = self._skills_base(config or {}) / fs_name
+        if path.is_dir():
+            shutil.rmtree(path)
+            logger.info(f"Removed {label} directory: {path}")
+
     def _skill_search_roots(self) -> list[Path]:
-        """Return skill roots to check for undeploy/list.
+        """Return skill roots to scan for list_deployed.
 
         Returns:
             Ordered list of skill directory roots that may contain artifacts.
@@ -419,24 +437,27 @@ class CursorAdapter:
     # Undeploy and list
     # ------------------------------------------------------------------
 
-    def undeploy(self, artifact_name: str, artifact_type: str) -> None:
+    def undeploy(
+        self,
+        artifact_name: str,
+        artifact_type: str,
+        config: dict[str, str] | None = None,
+    ) -> None:
         """Remove a deployed artifact.
 
         Args:
             artifact_name: Name of the artifact.
             artifact_type: One of skill, agent, prompt, instruction,
                 command, rule, hook, mcp.
+            config: Deploy config; ``skill_scope`` selects which skills
+                root is cleaned (default ``project``).
         """
         fs_name = self._artifact_fs_name(artifact_name)
 
         logger.info(f"Undeploying {artifact_type} '{artifact_name}' from cursor")
 
         if artifact_type == "skill":
-            for skills_root in self._skill_search_roots():
-                path = skills_root / fs_name
-                if path.is_dir():
-                    shutil.rmtree(path)
-                    logger.info(f"Removed skill directory: {path}")
+            self._remove_skill_dir(fs_name, config, "skill")
 
         elif artifact_type == "agent":
             path = self.cursor_dir / "rules" / f"agent-{fs_name}.mdc"
@@ -455,11 +476,7 @@ class CursorAdapter:
             if prompt_path.is_file():
                 prompt_path.unlink()
                 logger.info(f"Removed command (template): {prompt_path}")
-            for skills_root in self._skill_search_roots():
-                skill_path = skills_root / fs_name
-                if skill_path.is_dir():
-                    shutil.rmtree(skill_path)
-                    logger.info(f"Removed command directory: {skill_path}")
+            self._remove_skill_dir(fs_name, config, "command")
 
         elif artifact_type == "rule":
             path = self.cursor_dir / "rules" / f"{fs_name}.mdc"

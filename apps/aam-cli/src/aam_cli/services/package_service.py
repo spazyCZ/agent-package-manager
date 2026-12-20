@@ -18,6 +18,7 @@ from typing import Any
 from aam_cli.adapters.cursor import CursorAdapter
 from aam_cli.core.autodiscovery import discover_artifacts
 from aam_cli.core.config import AamConfig
+from aam_cli.core.installer import platform_deploy_config
 from aam_cli.core.manifest import load_manifest_universal
 from aam_cli.core.workspace import (
     get_packages_dir,
@@ -267,8 +268,10 @@ def uninstall_package(
             manifest = load_manifest_universal(pkg_dir)
             adapter = CursorAdapter(effective_dir)
 
+            undeploy_config = platform_deploy_config(manifest, adapter.name)
+
             for artifact_type, ref in manifest.all_artifacts:
-                adapter.undeploy(ref.name, artifact_type)
+                adapter.undeploy(ref.name, artifact_type, undeploy_config)
                 files_removed += 1
 
         except Exception as exc:

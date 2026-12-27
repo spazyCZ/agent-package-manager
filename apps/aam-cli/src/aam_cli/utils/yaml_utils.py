@@ -14,6 +14,9 @@ Decision reference: R-001 in research.md.
 ################################################################################
 
 import logging
+import os
+import secrets
+import stat
 from pathlib import Path
 from typing import Any
 
@@ -88,7 +91,7 @@ def load_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
-def dump_yaml(data: dict[str, Any], path: Path) -> None:
+def dump_yaml(data: dict[str, Any], path: Path, mode: int | None = None) -> None:
     """Dump a dictionary to a YAML file.
 
     Uses ``yaml.safe_dump`` with sensible defaults for human-readable output.
@@ -96,6 +99,8 @@ def dump_yaml(data: dict[str, Any], path: Path) -> None:
     Args:
         data: Dictionary to serialize.
         path: Target file path (parent directories must exist).
+        mode: Permissions for a file that does not exist yet (default: umask);
+            an existing file keeps its own.
 
     Raises:
         OSError: If the file cannot be written.
@@ -117,8 +122,45 @@ def dump_yaml(data: dict[str, Any], path: Path) -> None:
         sort_keys=False,
     )
 
-    path.write_text(content, encoding="utf-8")
+    write_text_atomic(path, content, mode=mode)
     logger.debug(f"YAML dumped successfully: path='{path}'")
+
+
+def write_text_atomic(path: Path, content: str, mode: int | None = None) -> None:
+    """Write *content* so that *path* is either the old or the new file, never half of one.
+
+    The text goes to an exclusively created sibling (random name, no symlink
+    followed, flushed and fsynced) which then replaces *path*. The sibling is
+    created private (0600) and given the permissions of the file it replaces
+    before it is renamed, so a protected file is never made wider; a new file
+    gets *mode* if given, else the umask default.
+    """
+    try:
+        existing: int | None = stat.S_IMODE(path.stat().st_mode)
+    except FileNotFoundError:
+        existing = None
+    if existing is not None:
+        final_mode = existing
+    elif mode is not None:
+        final_mode = mode
+    else:
+        umask = os.umask(0)
+        os.umask(umask)
+        final_mode = 0o666 & ~umask
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    tmp = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
+    fd = os.open(tmp, flags, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(content)
+            fh.flush()
+            if hasattr(os, "fchmod"):
+                os.fchmod(fh.fileno(), final_mode)
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def load_yaml_optional(path: Path) -> dict[str, Any]:

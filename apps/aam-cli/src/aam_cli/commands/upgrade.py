@@ -19,8 +19,12 @@ import click
 from rich.console import Console
 
 from aam_cli.commands.outdated import check_outdated
+from aam_cli.commands.update import print_reports
 from aam_cli.core.config import AamConfig, load_config
+from aam_cli.core.update import Mode
 from aam_cli.core.workspace import read_lock_file
+from aam_cli.registry.errors import RegistryError
+from aam_cli.services.registry_update_service import registry_packages, run_update
 from aam_cli.services.upgrade_service import OutdatedPackage, UpgradeResult
 from aam_cli.utils.paths import resolve_project_dir
 
@@ -44,6 +48,9 @@ logger = logging.getLogger(__name__)
 @click.argument("package", required=False)
 @click.option("--dry-run", is_flag=True, help="Preview without making changes")
 @click.option("--force", "-f", is_flag=True, help="Skip modification warnings")
+@click.option("--skip-modified", is_flag=True,
+              help="Registry packages: update clean files, leave edited files alone")
+@click.option("--allow-major", is_flag=True, help="Registry packages: allow a major version change")
 @click.option(
     "--global", "-g", "is_global", is_flag=True,
     help="Upgrade packages in global ~/.aam/ directory",
@@ -54,6 +61,8 @@ def upgrade(
     package: str | None,
     dry_run: bool,
     force: bool,
+    skip_modified: bool,
+    allow_major: bool,
     is_global: bool,
 ) -> None:
     """Upgrade outdated source-installed packages.
@@ -96,26 +105,47 @@ def upgrade(
         return
 
     # -----
-    # Step 1: Check what's outdated
+    # Step 1: Registry packages are updated by the same engine as `aam update`
+    # -----
+    exit_code = 0
+    registry_packages_found = registry_packages(
+        config, lock.packages, [package] if package else None
+    )
+    if registry_packages_found:
+        mode: Mode = "force" if force else "skip" if skip_modified else "refuse"
+        try:
+            reports = run_update(
+                project_dir, config, [package] if package else None,
+                None, None, allow_major, dry_run, mode,
+            )
+        except RegistryError as exc:
+            console.print(f"[red]Error:[/red] {exc}")
+            ctx.exit(1)
+            return
+        print_reports(console, reports, dry_run)
+        if not dry_run and any(r.failed for r in reports):
+            exit_code = 1
+        console.print()
+
+    # -----
+    # Step 2: Check what's outdated among source-installed packages
     # -----
     outdated_result = check_outdated(lock, config)
 
-    if not outdated_result.outdated:
-        console.print("[green]✓[/green] All packages are up to date.")
-        return
-
-    # -----
-    # Step 2: Filter to requested package if specified
-    # -----
     targets = outdated_result.outdated
     if package:
         targets = [o for o in targets if o.name == package]
-        if not targets:
-            console.print(
-                f"Package '{package}' is not outdated or not installed "
-                f"from a source."
-            )
-            return
+    if not targets:
+        if not registry_packages_found:
+            if package:
+                console.print(
+                    f"Package '{package}' is not outdated or not installed "
+                    f"from a source or registry."
+                )
+            else:
+                console.print("[green]✓[/green] All packages are up to date.")
+        ctx.exit(exit_code)
+        return
 
     # -----
     # Step 3: Execute upgrades
@@ -171,6 +201,7 @@ def upgrade(
         f"{len(result.skipped)} skipped, "
         f"{len(result.failed)} failed"
     )
+    ctx.exit(1 if (exit_code or result.failed) else 0)
 
 
 ################################################################################

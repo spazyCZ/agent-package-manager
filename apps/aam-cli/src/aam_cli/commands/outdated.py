@@ -21,6 +21,7 @@ from rich.table import Table
 
 from aam_cli.core.config import AamConfig, load_config
 from aam_cli.core.workspace import LockFile, read_lock_file
+from aam_cli.services.registry_update_service import check_registry_outdated
 from aam_cli.services.upgrade_service import OutdatedPackage, OutdatedResult
 from aam_cli.utils.paths import resolve_project_dir
 
@@ -80,6 +81,9 @@ def outdated(ctx: click.Context, output_json: bool, is_global: bool) -> None:
     lock = read_lock_file(project_dir)
 
     result = check_outdated(lock, config)
+    registry_rows = check_registry_outdated(config, project_dir)
+    registry_names = {r.name for r in registry_rows}
+    result.no_source = [n for n in result.no_source if n not in registry_names]
 
     # -----
     # Step 2: JSON output
@@ -99,6 +103,7 @@ def outdated(ctx: click.Context, output_json: bool, is_global: bool) -> None:
             "up_to_date": result.up_to_date,
             "no_source": result.no_source,
             "stale_sources": result.stale_sources,
+            "registry": [r.as_dict() for r in registry_rows],
         }
         click.echo(json.dumps(data, indent=2))
         return
@@ -118,7 +123,8 @@ def outdated(ctx: click.Context, output_json: bool, is_global: bool) -> None:
             )
         console.print()
 
-    if not result.outdated:
+    registry_outdated = [r for r in registry_rows if r.outdated]
+    if not result.outdated and not registry_outdated:
         console.print("[green]✓[/green] All packages are up to date.")
         return
 
@@ -142,6 +148,15 @@ def outdated(ctx: click.Context, output_json: bool, is_global: bool) -> None:
             status,
         )
 
+    for r in registry_rows:
+        if r.outdated:
+            status = "[red]outdated (modified)[/red]" if r.local_changes else "[yellow]outdated[/yellow]"
+        else:
+            status = "[green]up to date[/green]" + (" (modified)" if r.local_changes else "")
+        if r.note:
+            status += f" [dim]{r.note}[/dim]"
+        table.add_row(r.name, r.installed, r.latest or "", r.registry, status)
+
     for name in result.up_to_date:
         table.add_row(name, "", "", "", "[green]up to date[/green]")
 
@@ -154,7 +169,8 @@ def outdated(ctx: click.Context, output_json: bool, is_global: bool) -> None:
     console.print(
         f"  {result.total_outdated} outdated, "
         f"{len(result.up_to_date)} up to date, "
-        f"{len(result.no_source)} from registry"
+        f"{len(result.no_source)} without a source, "
+        f"{len(registry_outdated)} of {len(registry_rows)} registry packages outdated"
     )
     console.print()
 

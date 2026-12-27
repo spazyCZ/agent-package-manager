@@ -38,7 +38,9 @@ Use this command to add new packages to your project or reinstall existing packa
 |--------|-------|---------|-------------|
 | `--platform` | | config | Deploy to specific platform only |
 | `--no-deploy` | | false | Download only, skip deployment |
-| `--force` | `-f` | false | Reinstall even if already present |
+| `--force` | `-f` | false | Reinstall even if already present. Files you edited are never overwritten silently (see below) |
+| `--skip-modified` | | false | With `--force`: replace clean files, leave the files you edited |
+| `--overwrite-modified` | | false | With `--force`: save the files you edited under `.aam/backups/`, then overwrite them |
 | `--dry-run` | | false | Preview installation without changes |
 | `--global` | `-g` | false | Install to global `~/.aam/` directory |
 
@@ -244,3 +246,20 @@ If the package is already installed:
 ```
 my-package@1.0.0 is already installed. Use --force to reinstall.
 ```
+
+
+## Reinstalling over local edits
+
+Registry installs record, per harness, the SHA-256 of every file written. `aam install --force` compares
+those records with the files on disk. If you edited (or deleted) a file, the command lists it and stops
+with a non-zero exit code; nothing is overwritten. Add `--skip-modified` to replace only the other files,
+or `--overwrite-modified` to save your versions in `.aam/backups/<package>/<timestamp>/` first.
+To move to a newer version use [`aam update`](update.md).
+
+## Which installs are protected
+
+The safety described here (detecting files you edited, backups under `.aam/backups/`, all-or-nothing
+rollback) applies to packages **installed from an HTTP registry**. Packages from git sources,
+local folders or `.aam` archives are still installed and upgraded the old way: the new files overwrite
+the old ones without a backup. To protect local edits to those, commit them (or copy them aside)
+before running `aam install --force` or `aam upgrade`; `aam diff` and `aam verify` show what changed.

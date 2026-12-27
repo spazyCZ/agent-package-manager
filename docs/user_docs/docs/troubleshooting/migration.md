@@ -146,7 +146,7 @@ dependencies:
 
 2. **Upgrade:**
    ```bash
-   pip install --upgrade aam
+   pip install --upgrade "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
    ```
 
 3. **Update manifests:**
@@ -171,7 +171,7 @@ dependencies:
 No breaking changes. Just upgrade:
 
 ```bash
-pip install --upgrade aam
+pip install --upgrade "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 ## Migrating Between Registries
@@ -430,10 +430,10 @@ If migration fails:
 
 ```bash
 # Uninstall new version
-pip uninstall aam
+pip uninstall aam-cli
 
 # Reinstall old version
-pip install aam==<old-version>
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli@<old-tag>"
 
 # Restore backup
 rm -rf .aam

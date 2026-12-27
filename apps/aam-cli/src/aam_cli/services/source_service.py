@@ -1,8 +1,7 @@
 """Source management service for remote git artifact sources.
 
 Provides business logic for adding, scanning, updating, listing,
-and removing remote git sources. Used by both CLI commands and
-MCP tools.
+and removing remote git sources. Used by the CLI commands.
 
 Returns structured data (dicts/dataclasses) suitable for both
 human-readable and machine-readable output.

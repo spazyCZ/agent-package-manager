@@ -87,7 +87,6 @@ class TestCommandRegistration:
         "init",
         "install",
         "list",
-        "mcp",
         "outdated",
         "pkg",
         "registry",

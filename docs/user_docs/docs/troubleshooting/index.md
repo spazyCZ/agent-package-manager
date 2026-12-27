@@ -134,7 +134,7 @@ Installation fails with...
 Before asking for help, try:
 
 - [ ] Run `aam doctor`
-- [ ] Check AAM version is latest: `pip install --upgrade aam`
+- [ ] Check AAM version is latest: `pip install --upgrade "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"`
 - [ ] Verify registry configuration: `aam registry list`
 - [ ] Test with `--debug` flag
 - [ ] Check for similar issues on GitHub
@@ -156,8 +156,8 @@ rm -rf ~/.aam
 rm -rf .aam
 
 # Reinstall AAM
-pip uninstall aam
-pip install aam
+pip uninstall aam-cli
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 
 # Reconfigure
 aam config set default_platform cursor

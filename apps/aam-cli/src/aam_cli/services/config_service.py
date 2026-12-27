@@ -1,7 +1,7 @@
 """Config service for AAM.
 
 Provides get/set/list operations on AAM configuration.
-Returns structured data for use by both CLI and MCP.
+Returns structured data for use by the CLI commands.
 """
 
 ################################################################################

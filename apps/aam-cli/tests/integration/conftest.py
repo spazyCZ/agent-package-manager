@@ -1,7 +1,7 @@
 """Shared fixtures for integration tests.
 
 Provides temporary registries, workspaces, sample packages,
-and pre-configured MCP server/client instances for end-to-end testing.
+for end-to-end testing.
 """
 
 ################################################################################

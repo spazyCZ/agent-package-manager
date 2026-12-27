@@ -32,7 +32,7 @@ python --version
 Install AAM globally with pip:
 
 ```bash
-pip install aam
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 This makes the `aam` command available system-wide.
@@ -51,7 +51,7 @@ source ~/.aam-venv/bin/activate  # On macOS/Linux
 # .\.aam-venv\Scripts\activate
 
 # Install AAM
-pip install aam
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 !!! tip "Permanent activation"
@@ -319,7 +319,7 @@ API tokens and login credentials are stored separately:
 To upgrade to the latest version:
 
 ```bash
-pip install --upgrade aam
+pip install --upgrade "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 Check the changelog for breaking changes:
@@ -337,7 +337,7 @@ Or visit the [GitHub releases page](https://github.com/spazyCZ/agent-package-man
 To remove AAM:
 
 ```bash
-pip uninstall aam
+pip uninstall aam-cli
 ```
 
 To also remove configuration and cache:
@@ -375,7 +375,7 @@ If `aam` is not found after installation:
 3. **Reinstall with `--user` flag:**
 
     ```bash
-    pip install --user aam
+    pip install --user "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
     ```
 
 ### Permission Errors
@@ -384,7 +384,7 @@ If you get permission errors during installation:
 
 ```bash
 # Use --user flag to install in your home directory
-pip install --user aam
+pip install --user "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 ### Import Errors
@@ -393,7 +393,7 @@ If you see `ModuleNotFoundError` after installation:
 
 ```bash
 # Ensure pip is using the same Python as your shell
-python -m pip install aam
+python -m pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 ---

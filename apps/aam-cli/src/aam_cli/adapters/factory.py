@@ -16,6 +16,7 @@ import logging
 from pathlib import Path
 
 from aam_cli.adapters.base import PlatformAdapter
+from aam_cli.core.platforms import PLATFORMS, normalize_platform
 
 ################################################################################
 #                                                                              #
@@ -33,7 +34,7 @@ logger = logging.getLogger(__name__)
 ################################################################################
 
 # All supported platform names
-SUPPORTED_PLATFORMS: tuple[str, ...] = ("cursor", "copilot", "claude", "codex")
+SUPPORTED_PLATFORMS: tuple[str, ...] = PLATFORMS
 
 ################################################################################
 #                                                                              #
@@ -46,7 +47,7 @@ def create_adapter(platform_name: str, project_root: Path) -> PlatformAdapter:
     """Create a platform adapter instance for the given platform name.
 
     Args:
-        platform_name: One of ``"cursor"``, ``"copilot"``, ``"claude"``,
+        platform_name: One of ``"cursor"``, ``"copilot"``, ``"claude-code"``,
             or ``"codex"``.
         project_root: Root directory of the user's project.
 
@@ -57,6 +58,7 @@ def create_adapter(platform_name: str, project_root: Path) -> PlatformAdapter:
         ValueError: If the platform name is not supported.
     """
     logger.info(f"Creating adapter: platform='{platform_name}', root='{project_root}'")
+    platform_name = normalize_platform(platform_name, strict=False)
 
     if platform_name == "cursor":
         from aam_cli.adapters.cursor import CursorAdapter
@@ -68,7 +70,7 @@ def create_adapter(platform_name: str, project_root: Path) -> PlatformAdapter:
 
         return CopilotAdapter(project_root)
 
-    if platform_name == "claude":
+    if platform_name == "claude-code":
         from aam_cli.adapters.claude import ClaudeAdapter
 
         return ClaudeAdapter(project_root)
@@ -93,4 +95,4 @@ def is_supported_platform(platform_name: str) -> bool:
     Returns:
         ``True`` if the platform is supported.
     """
-    return platform_name in SUPPORTED_PLATFORMS
+    return normalize_platform(platform_name, strict=False) in SUPPORTED_PLATFORMS

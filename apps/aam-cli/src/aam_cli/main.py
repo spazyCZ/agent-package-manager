@@ -13,12 +13,12 @@ Reference: spec 004 US7, US8; research.md R1, R2.
 ################################################################################
 
 import logging
+from importlib import import_module
+from typing import Any
 
 import click
-from rich.console import Console
 
 from aam_cli import __version__
-from aam_cli.utils.deprecation import print_deprecation_warning
 
 ################################################################################
 #                                                                              #
@@ -36,8 +36,40 @@ logger = logging.getLogger(__name__)
 ################################################################################
 
 
+# Command name -> "module:attribute". A command's module is imported only when
+# that command is looked up, so `aam --version` loads no command code at all.
+LAZY_COMMANDS: dict[str, str] = {
+    "init": "aam_cli.commands.client_init:client_init",
+    "install": "aam_cli.commands.install:install",
+    "uninstall": "aam_cli.commands.uninstall:uninstall",
+    "upgrade": "aam_cli.commands.upgrade:upgrade",
+    "update": "aam_cli.commands.update:update",
+    "outdated": "aam_cli.commands.outdated:outdated",
+    "search": "aam_cli.commands.search:search",
+    "list": "aam_cli.commands.list_packages:list_packages",
+    "info": "aam_cli.commands.show_package:show_package",
+    "verify": "aam_cli.commands.verify:verify",
+    "diff": "aam_cli.commands.diff:diff_cmd",
+    "pkg": "aam_cli.commands.pkg:pkg",
+    "source": "aam_cli.commands.source:source",
+    "config": "aam_cli.commands.config:config",
+    "registry": "aam_cli.commands.registry:registry",
+    "login": "aam_cli.commands.auth:login",
+    "logout": "aam_cli.commands.auth:logout",
+    "whoami": "aam_cli.commands.auth:whoami",
+    "doctor": "aam_cli.commands.doctor:doctor",
+    "convert": "aam_cli.commands.convert:convert",
+    # Hidden, deprecated aliases
+    "create-package": "aam_cli.commands.deprecated:deprecated_create_package",
+    "validate": "aam_cli.commands.deprecated:deprecated_validate",
+    "pack": "aam_cli.commands.deprecated:deprecated_pack",
+    "publish": "aam_cli.commands.deprecated:deprecated_publish",
+    "build": "aam_cli.commands.deprecated:deprecated_build",
+}
+
+
 class OrderedGroup(click.Group):
-    """Click group that renders commands in categorized sections.
+    """Click group that loads commands lazily and renders them in sections.
 
     Overrides ``format_commands()`` to render ``aam --help`` with
     labeled sections instead of a flat alphabetical list.
@@ -52,6 +84,7 @@ class OrderedGroup(click.Group):
             "install",
             "uninstall",
             "upgrade",
+            "update",
             "outdated",
             "search",
             "list",
@@ -60,9 +93,37 @@ class OrderedGroup(click.Group):
         "Package Integrity": ["verify", "diff"],
         "Package Authoring": ["pkg"],
         "Source Management": ["source"],
-        "Configuration": ["config", "registry"],
-        "Utilities": ["mcp", "doctor", "convert"],
+        "Configuration": ["config", "registry", "login", "logout", "whoami"],
+        "Utilities": ["doctor", "convert"],
     }
+
+    def list_commands(self, ctx: click.Context) -> list[str]:
+        """Names of all commands, without importing any of them."""
+        return sorted(set(self.commands) | set(LAZY_COMMANDS))
+
+    def get_command(self, ctx: click.Context, cmd_name: str) -> click.Command | None:
+        """Return a command, importing its module on first use."""
+        cmd = self.commands.get(cmd_name)
+        if cmd is None and cmd_name in LAZY_COMMANDS:
+            module_name, _, attr = LAZY_COMMANDS[cmd_name].partition(":")
+            cmd = getattr(import_module(module_name), attr)
+            self.add_command(cmd, cmd_name)
+        return cmd
+
+    def invoke(self, ctx: click.Context) -> Any:
+        """Run the command; registry errors print as ``Error: [CODE] message``."""
+        try:
+            return super().invoke(ctx)
+        except (click.exceptions.Exit, click.ClickException, click.Abort):
+            raise
+        except Exception as exc:
+            from aam_cli.core.safepath import UnsafePathError
+            from aam_cli.registry.errors import RegistryError
+            from aam_cli.utils.redaction import redact
+
+            if isinstance(exc, RegistryError | UnsafePathError):
+                raise click.ClickException(redact(str(exc))) from None
+            raise
 
     def format_commands(
         self,
@@ -78,7 +139,7 @@ class OrderedGroup(click.Group):
         for section_name, cmd_names in self.SECTIONS.items():
             commands: list[tuple[str, click.Command]] = []
             for name in cmd_names:
-                cmd = self.commands.get(name)
+                cmd = self.get_command(ctx, name)
                 if cmd and not cmd.hidden:
                     commands.append((name, cmd))
 
@@ -98,7 +159,20 @@ class OrderedGroup(click.Group):
 #                                                                              #
 ################################################################################
 
-console = Console()
+def _get_console() -> Any:
+    """The shared rich console, created on first use so rich is not imported at startup."""
+    if "console" not in globals():
+        from rich.console import Console
+
+        globals()["console"] = Console()
+    return globals()["console"]
+
+
+def __getattr__(name: str) -> Any:
+    """Module attribute ``console`` (kept for callers that import it)."""
+    if name == "console":
+        return _get_console()
+    raise AttributeError(name)
 
 
 @click.group(cls=OrderedGroup)
@@ -110,9 +184,13 @@ def cli(ctx: click.Context, verbose: bool) -> None:
 
     A package manager for AI agents, skills, and tools.
     """
+    from rich.console import Console
+
+    from aam_cli.utils.redaction import install_log_redaction, silence_http_library_logs
+
     ctx.ensure_object(dict)
     ctx.obj["verbose"] = verbose
-    ctx.obj["console"] = console
+    ctx.obj["console"] = _get_console()
     ctx.obj["err_console"] = Console(stderr=True)
 
     # -----
@@ -128,200 +206,8 @@ def cli(ctx: click.Context, verbose: bool) -> None:
             level=logging.WARNING,
             format="%(levelname)s: %(message)s",
         )
-
-
-################################################################################
-#                                                                              #
-# COMMAND IMPORTS                                                              #
-#                                                                              #
-################################################################################
-
-from aam_cli.commands import (  # noqa: E402
-    build,
-    config,
-    create_package,
-    install,
-    publish,
-    registry,
-    search,
-)
-from aam_cli.commands.client_init import client_init  # noqa: E402
-from aam_cli.commands.convert import convert  # noqa: E402
-from aam_cli.commands.diff import diff_cmd  # noqa: E402
-from aam_cli.commands.doctor import doctor  # noqa: E402
-from aam_cli.commands.list_packages import list_packages  # noqa: E402
-from aam_cli.commands.mcp_serve import mcp  # noqa: E402
-from aam_cli.commands.outdated import outdated  # noqa: E402
-from aam_cli.commands.pack import pack  # noqa: E402
-from aam_cli.commands.pkg import pkg  # noqa: E402
-from aam_cli.commands.show_package import show_package  # noqa: E402
-from aam_cli.commands.source import source  # noqa: E402
-from aam_cli.commands.uninstall import uninstall  # noqa: E402
-from aam_cli.commands.upgrade import upgrade  # noqa: E402
-from aam_cli.commands.validate import validate  # noqa: E402
-from aam_cli.commands.verify import verify  # noqa: E402
-
-################################################################################
-#                                                                              #
-# GETTING STARTED                                                             #
-#                                                                              #
-################################################################################
-
-cli.add_command(client_init)
-
-################################################################################
-#                                                                              #
-# PACKAGE MANAGEMENT                                                           #
-#                                                                              #
-################################################################################
-
-cli.add_command(install.install)
-cli.add_command(uninstall)
-cli.add_command(upgrade)
-cli.add_command(outdated)
-cli.add_command(search.search)
-cli.add_command(list_packages)
-cli.add_command(show_package)
-
-################################################################################
-#                                                                              #
-# PACKAGE INTEGRITY                                                            #
-#                                                                              #
-################################################################################
-
-cli.add_command(verify)
-cli.add_command(diff_cmd)
-
-################################################################################
-#                                                                              #
-# PACKAGE AUTHORING (pkg group)                                                #
-#                                                                              #
-################################################################################
-
-cli.add_command(pkg)
-
-################################################################################
-#                                                                              #
-# SOURCE MANAGEMENT                                                            #
-#                                                                              #
-################################################################################
-
-cli.add_command(source)
-
-################################################################################
-#                                                                              #
-# CONFIGURATION                                                                #
-#                                                                              #
-################################################################################
-
-cli.add_command(config.config)
-cli.add_command(registry.registry)
-
-################################################################################
-#                                                                              #
-# UTILITIES                                                                    #
-#                                                                              #
-################################################################################
-
-cli.add_command(mcp)
-cli.add_command(doctor)
-cli.add_command(convert)
-
-################################################################################
-#                                                                              #
-# DEPRECATED ALIASES (hidden from --help)                                      #
-# These delegate to `aam pkg <subcmd>` with a deprecation warning.            #
-# Scheduled for removal in v0.3.0.                                             #
-#                                                                              #
-################################################################################
-
-
-@cli.command("create-package", hidden=True)
-@click.argument(
-    "path",
-    default=".",
-    type=click.Path(exists=True, file_okay=False, resolve_path=True),
-)
-@click.option("--all", "include_all", is_flag=True)
-@click.option("--type", "-t", "artifact_types", multiple=True)
-@click.option("--platform", "-p", "platforms", multiple=True)
-@click.option("--organize", default="copy")
-@click.option("--include", "includes", multiple=True, type=click.Path())
-@click.option("--include-as", default=None)
-@click.option("--name", "pkg_name", default=None)
-@click.option("--scope", "pkg_scope", default=None)
-@click.option("--version", "pkg_version", default=None)
-@click.option("--description", "pkg_description", default=None)
-@click.option("--author", "pkg_author", default=None)
-@click.option("--dry-run", is_flag=True)
-@click.option("--output-dir", type=click.Path(file_okay=False, resolve_path=True), default=None)
-@click.option("-y", "--yes", is_flag=True)
-@click.option("--from-source", "from_source", default=None)
-@click.option("--artifacts", "artifact_names", multiple=True)
-@click.pass_context
-def deprecated_create_package(ctx: click.Context, /, **kwargs: object) -> None:
-    """(Deprecated) Use 'aam pkg create' instead."""
-    print_deprecation_warning("aam create-package", "aam pkg create")
-    ctx.invoke(create_package.create_package, **kwargs)
-
-
-@cli.command("validate", hidden=True)
-@click.argument("path", default=".", type=click.Path(exists=True))
-@click.pass_context
-def deprecated_validate(ctx: click.Context, path: str) -> None:
-    """(Deprecated) Use 'aam pkg validate' instead."""
-    print_deprecation_warning("aam validate", "aam pkg validate")
-    ctx.invoke(validate, path=path)
-
-
-@cli.command("pack", hidden=True)
-@click.argument("path", default=".", type=click.Path(exists=True))
-@click.pass_context
-def deprecated_pack(ctx: click.Context, path: str) -> None:
-    """(Deprecated) Use 'aam pkg pack' instead."""
-    print_deprecation_warning("aam pack", "aam pkg pack")
-    ctx.invoke(pack, path=path)
-
-
-@cli.command("publish", hidden=True)
-@click.option("--registry", "registry_name", default=None)
-@click.option("--tag", default="latest")
-@click.option("--dry-run", is_flag=True)
-@click.pass_context
-def deprecated_publish(
-    ctx: click.Context,
-    registry_name: str | None,
-    tag: str,
-    dry_run: bool,
-) -> None:
-    """(Deprecated) Use 'aam pkg publish' instead."""
-    print_deprecation_warning("aam publish", "aam pkg publish")
-    ctx.invoke(publish.publish, registry_name=registry_name, tag=tag, dry_run=dry_run)
-
-
-@cli.command("build", hidden=True)
-@click.option("--target", "-t", required=True)
-@click.option("--output", "-o", default="dist", type=click.Path())
-@click.pass_context
-def deprecated_build(ctx: click.Context, target: str, output: str) -> None:
-    """(Deprecated) Use 'aam pkg build' instead."""
-    print_deprecation_warning("aam build", "aam pkg build")
-    ctx.invoke(build.build, target=target, output=output)
-
-
-@cli.command("update", hidden=True)
-@click.argument("package", required=False)
-@click.option("--dry-run", is_flag=True)
-@click.option("--force", "-f", is_flag=True)
-@click.pass_context
-def update_alias(
-    ctx: click.Context,
-    package: str | None,
-    dry_run: bool,
-    force: bool,
-) -> None:
-    """(Hidden alias) Synonym for 'aam upgrade' — npm convention."""
-    ctx.invoke(upgrade, package=package, dry_run=dry_run, force=force)
+    install_log_redaction()
+    silence_http_library_logs()
 
 
 ################################################################################

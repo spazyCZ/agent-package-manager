@@ -18,7 +18,8 @@ from pathlib import Path
 import click
 from rich.console import Console
 
-from aam_cli.converters.mappings import PLATFORMS, VERBOSE_WORKAROUNDS
+from aam_cli.converters.mappings import VERBOSE_WORKAROUNDS
+from aam_cli.core.platforms import PlatformParam
 from aam_cli.services.convert_service import ConversionResult, run_conversion
 
 ################################################################################
@@ -49,13 +50,13 @@ ARTIFACT_TYPES = ("instruction", "agent", "prompt", "skill")
 @click.option(
     "--source-platform", "-s",
     required=True,
-    type=click.Choice(PLATFORMS, case_sensitive=False),
+    type=PlatformParam(),
     help="Source platform to convert from.",
 )
 @click.option(
     "--target-platform", "-t",
     required=True,
-    type=click.Choice(PLATFORMS, case_sensitive=False),
+    type=PlatformParam(),
     help="Target platform to convert to.",
 )
 @click.option(

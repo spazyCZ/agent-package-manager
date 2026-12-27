@@ -21,6 +21,7 @@ from aam_cli.core.config import (
     load_config,
     save_global_config,
 )
+from aam_cli.core.platforms import PLATFORMS, normalize_platform
 
 ################################################################################
 #                                                                              #
@@ -65,7 +66,7 @@ class ClientInitResult:
 #                                                                              #
 ################################################################################
 
-SUPPORTED_PLATFORMS: list[str] = ["cursor", "copilot", "claude", "codex"]
+SUPPORTED_PLATFORMS: list[str] = list(PLATFORMS)
 
 ################################################################################
 #                                                                              #
@@ -102,7 +103,7 @@ def detect_platform(project_dir: Path | None = None) -> str | None:
 
     if (root / "CLAUDE.md").is_file():
         logger.info("Detected platform: claude")
-        return "claude"
+        return "claude-code"
 
     if (root / ".codex").is_dir():
         logger.info("Detected platform: codex")
@@ -153,12 +154,13 @@ def orchestrate_init(
     registers default community sources.
 
     Args:
-        platform: Selected AI platform.
+        platform: Selected AI platform (the alias ``claude`` is accepted).
         skip_sources: If True, do not register default sources.
 
     Returns:
         :class:`ClientInitResult` with summary of actions taken.
     """
+    platform = normalize_platform(platform, strict=False)
     from aam_cli.utils.paths import get_global_aam_dir
 
     logger.info(f"Orchestrating client init: platform='{platform}'")

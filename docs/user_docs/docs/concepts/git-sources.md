@@ -146,29 +146,12 @@ specified in the package argument. Discover qualified names via `aam search`
 (Source column) or `aam list --available` (source name = group header, artifact name
 = row). Use `aam info source/artifact` to see the exact install command.
 
-## MCP tool integration
+## Local edits and upgrades
 
-IDE agents can manage sources programmatically through MCP tools:
-
-| Tool | Mode | Description |
-|------|------|-------------|
-| `aam_source_list` | Read | List configured sources |
-| `aam_source_scan` | Read | Scan a source for artifacts |
-| `aam_source_candidates` | Read | List unpackaged candidates |
-| `aam_source_diff` | Read | Preview upstream changes |
-| `aam_verify` | Read | Verify package integrity |
-| `aam_diff` | Read | Show file differences |
-| `aam_source_add` | Write | Add a remote source |
-| `aam_source_remove` | Write | Remove a source |
-| `aam_source_update` | Write | Fetch upstream changes |
-
-MCP resources provide passive data access:
-
-| Resource URI | Description |
-|--------------|-------------|
-| `aam://sources` | List all sources |
-| `aam://sources/{id}` | Source detail with artifacts |
-| `aam://sources/{id}/candidates` | Unpackaged candidates |
+Packages from git sources are installed and upgraded the old way: `aam upgrade` (and `aam install --force`)
+replace the files without saving your edits. The backup and rollback safety of
+[`aam update`](../cli/update.md) covers only packages installed from an HTTP registry. Commit or copy
+your local edits first; `aam diff` shows what you changed.
 
 ## Next steps
 

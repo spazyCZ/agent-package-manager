@@ -1,5 +1,8 @@
 # MCP Resource Contracts
 
+
+> **Historical.** The MCP server described here was removed from the CLI (agents use the registry's own MCP server). This document is kept as a record of the earlier design; `aam mcp` no longer exists.
+
 **Branch**: `002-mcp-server-cli` | **Date**: 2026-02-08
 
 This document defines the contract for each MCP resource exposed by the AAM server. Resources provide passive, read-only data that IDE agents can pull for context.

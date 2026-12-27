@@ -18,8 +18,8 @@ import logging
 import click
 from rich.console import Console
 
+from aam_cli.core.platforms import PlatformParam
 from aam_cli.services.client_init_service import (
-    SUPPORTED_PLATFORMS,
     ClientInitResult,
     detect_platform,
     orchestrate_init,
@@ -114,7 +114,7 @@ def client_init(ctx: click.Context, name: str | None, yes: bool) -> None:
 
         platform = click.prompt(
             "Choose platform",
-            type=click.Choice(SUPPORTED_PLATFORMS, case_sensitive=False),
+            type=PlatformParam(),
             default=detected or "cursor",
         )
 

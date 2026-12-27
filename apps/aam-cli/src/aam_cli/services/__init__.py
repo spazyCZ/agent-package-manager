@@ -1,5 +1,5 @@
 """AAM service layer.
 
-Pure business logic functions shared between CLI commands and MCP tools.
+Pure business logic functions used by the CLI commands.
 All functions return structured data (dicts/lists) with no UI dependencies.
 """

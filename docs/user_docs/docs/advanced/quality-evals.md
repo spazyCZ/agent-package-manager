@@ -248,7 +248,7 @@ jobs:
       - uses: actions/checkout@v3
 
       - name: Install AAM
-        run: pip install aam
+        run: pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 
       - name: Run tests
         run: aam test --ci
@@ -270,7 +270,7 @@ jobs:
       - uses: actions/checkout@v3
 
       - name: Install AAM
-        run: pip install aam
+        run: pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 
       - name: Run evals
         run: aam eval
@@ -298,7 +298,7 @@ jobs:
       - uses: actions/checkout@v3
 
       - name: Install AAM
-        run: pip install aam
+        run: pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 
       - name: Run tests
         run: aam test --ci

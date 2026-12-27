@@ -166,6 +166,9 @@ python -m aam_cli.main --help
 # Run tests
 pytest tests/ -v
 
+# Or with uv (the dev extra holds the test dependencies)
+uv run --extra dev python -m pytest tests/ -v
+
 # Lint and type check
 ruff check src/ tests/
 mypy src/

@@ -16,6 +16,8 @@ import logging
 import click
 from rich.console import Console
 
+from aam_cli.core.platforms import PLATFORMS, PlatformParam
+
 ################################################################################
 #                                                                              #
 # LOGGING                                                                      #
@@ -31,7 +33,7 @@ logger = logging.getLogger(__name__)
 #                                                                              #
 ################################################################################
 
-SUPPORTED_TARGETS = ["cursor", "copilot", "claude", "codex", "all"]
+SUPPORTED_TARGETS = [*PLATFORMS, "all"]
 
 ################################################################################
 #                                                                              #
@@ -45,7 +47,7 @@ SUPPORTED_TARGETS = ["cursor", "copilot", "claude", "codex", "all"]
     "--target",
     "-t",
     required=True,
-    type=click.Choice(SUPPORTED_TARGETS, case_sensitive=False),
+    type=PlatformParam(extra=("all",)),
     help="Target platform to build for (or 'all' for all configured platforms).",
 )
 @click.option(

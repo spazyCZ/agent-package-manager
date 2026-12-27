@@ -157,3 +157,11 @@ def sample_source_config() -> dict:
         "artifact_count": 5,
         "default": False,
     }
+
+
+@pytest.fixture(autouse=True)
+def _forget_registered_secrets() -> None:
+    """Secrets registered by one test must not redact text in the next."""
+    from aam_cli.utils.redaction import clear_secrets
+
+    clear_secrets()

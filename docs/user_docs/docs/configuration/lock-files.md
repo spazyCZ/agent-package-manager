@@ -398,7 +398,7 @@ steps:
   - uses: actions/checkout@v3
 
   - name: Install AAM
-    run: pip install aam-cli
+    run: pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 
   - name: Install packages
     run: aam install
@@ -626,3 +626,26 @@ Converting from `package.json`, `requirements.txt`, etc.:
 - [CLI Reference: install](../cli/install.md) - Installing packages
 - [CLI Reference: source update](../cli/source-update.md) - Updating dependencies
 - [Concepts: Dependency Resolution](../concepts/dependencies.md) - How resolution works
+
+## Per-harness install records
+
+Packages installed from a registry carry a `harnesses` map. For each harness (`claude-code`, `codex`,
+`copilot`, `cursor`) it records the installed version, the registry and the SHA-256 of every file written:
+
+```yaml
+packages:
+  '@acme/review':
+    version: 1.2.0
+    source: corp
+    harnesses:
+      claude-code:
+        version: 1.2.0
+        registry: corp
+        files:
+          .claude/skills/review/SKILL.md: 9f2c...e1
+          CLAUDE.md#instruction:style: 41ab...07   # a section of a shared file
+```
+
+[`aam update`](../cli/update.md) compares these checksums with the files on disk to find your edits.
+Lock files written by older versions (without `harnesses`, or with the name `claude`) still load;
+AAM writes `claude-code`.

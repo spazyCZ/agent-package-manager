@@ -19,8 +19,9 @@ import logging
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, SecretStr, field_validator
 
+from aam_cli.core.platforms import normalize_platform
 from aam_cli.utils.paths import (
     get_global_config_path,
     get_project_config_path,
@@ -44,12 +45,28 @@ logger = logging.getLogger(__name__)
 
 
 class RegistrySource(BaseModel):
-    """A configured registry source."""
+    """A configured registry source.
+
+    ``token`` is a :class:`~pydantic.SecretStr`: it is masked in ``repr``,
+    ``str``, ``model_dump`` and validation errors, and unwrapped only where
+    the request is authenticated (:func:`aam_cli.registry.factory.resolve_token`)
+    and when the configuration file is saved.
+    """
+
+    model_config = ConfigDict(hide_input_in_errors=True)
 
     name: str
     url: str  # file:///path or https://...
     type: str = "local"  # local, git, http
     default: bool = False
+
+    # -----
+    # HTTP registry settings (all optional; 0.1.0 files load unchanged)
+    # -----
+    token_env: str | None = None  # Name of the env var holding the API token (preferred)
+    token: SecretStr | None = None  # Token stored in the config file (discouraged)
+    organization: str | None = None  # Optional organization selector
+    organization_header: str = "X-Registry-Scope"  # Header that carries the selector
 
 
 class SecurityConfig(BaseModel):
@@ -98,12 +115,25 @@ class AamConfig(BaseModel):
     with zero configuration.
     """
 
+    model_config = ConfigDict(hide_input_in_errors=True, validate_assignment=True)
+
     default_platform: str = "cursor"
     active_platforms: list[str] = ["cursor"]
     registries: list[RegistrySource] = []
     security: SecurityConfig = SecurityConfig()
     author: AuthorConfig = AuthorConfig()
     publish: PublishConfig = PublishConfig()
+
+    @field_validator("default_platform")
+    @classmethod
+    def _canonical_default_platform(cls, v: str) -> str:
+        """Accept the ``claude`` alias; the canonical name is what gets written."""
+        return normalize_platform(v, strict=False)
+
+    @field_validator("active_platforms")
+    @classmethod
+    def _canonical_active_platforms(cls, v: list[str]) -> list[str]:
+        return [normalize_platform(p, strict=False) for p in v]
 
     # -----
     # Source management fields (spec 003)
@@ -244,7 +274,11 @@ def save_global_config(config: AamConfig) -> None:
     logger.info(f"Saving global config: path='{global_path}'")
 
     data = config.model_dump(mode="json")
-    # Convert RegistrySource list of models to list of dicts
-    dump_yaml(data, global_path)
+    # The masked dump would write "**********"; the file keeps the real token.
+    for dumped, source in zip(data.get("registries", []), config.registries, strict=False):
+        if source.token is not None:
+            dumped["token"] = source.token.get_secret_value()
+    has_token = any(r.token is not None for r in config.registries)
+    dump_yaml(data, global_path, mode=0o600 if has_token else None)
 
     logger.info("Global config saved successfully")

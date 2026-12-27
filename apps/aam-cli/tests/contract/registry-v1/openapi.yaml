@@ -1,0 +1,371 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: Open AAM Registry API
+  version: 1.0.0-draft.1
+  description: >-
+    Draft: package storage and distribution. The contract specifies no tenancy
+    context, isolation model or provisioning policy; that question stays open.
+    Based on HTTP_REGISTRY_SPEC.md at c3bf9a3534a4fbb6cd660846ff1d895ec212b5a4
+    and CLI comparison at e4f1a7d8691f33f074a7d30ae5c9ea52919b1407.
+    Path choice and source gaps are proposals pending maintainer review; see
+    ../../docs/registry-api/implementation-spec.md and path-style-proposal.md.
+    Every response MUST carry X-AAM-API-Version: 1, including errors and health.
+    Bearer permissions and package ownership are enforced in addition to the
+    authentication declared here. Public reads allow anonymous access; private
+    resources are concealed from unauthorized readers with the same 404 as
+    absent resources. No governance or permanent deletion API is defined.
+servers:
+  - url: /
+    description: Registry origin; paths below include the API prefix.
+security:
+  - bearerAuth: []
+  - {}
+paths:
+  /api/v1/packages:
+    get:
+      operationId: searchPackages
+      summary: Search or list packages visible to the caller
+      parameters:
+        - { $ref: './common.yaml#/parameters/Query' }
+        - { $ref: './common.yaml#/parameters/ArtifactType' }
+        - { $ref: './common.yaml#/parameters/Page' }
+        - { $ref: './common.yaml#/parameters/Limit' }
+      responses:
+        '200': { $ref: './common.yaml#/responses/Search' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+    post:
+      operationId: publishPackage
+      summary: Publish an immutable package version
+      description: >-
+        Requires publish permission; existing packages also require ownership.
+        Name, scope, version and metadata come from aam.yaml in the archive.
+        The archive is tar.gz, at most 50,000,000 bytes. Signature and
+        signature_type must appear together. A duplicate version is 409,
+        including identical bytes and yanked versions. See the specification
+        for atomicity and latest-tag rules. No audience selection is defined.
+      security: [{ bearerAuth: [] }]
+      requestBody: { $ref: './common.yaml#/requestBodies/Publish' }
+      responses:
+        '201': { $ref: './common.yaml#/responses/Published' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '409': { $ref: './common.yaml#/responses/Conflict' }
+        '413': { $ref: './common.yaml#/responses/TooLarge' }
+        '415': { $ref: './common.yaml#/responses/UnsupportedMedia' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/{name}:
+    parameters: [{ $ref: './common.yaml#/parameters/Name' }]
+    get:
+      operationId: getPackage
+      summary: Get unscoped package metadata
+      responses:
+        '200': { $ref: './common.yaml#/responses/Package' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/@{scope}/{name}:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Scope' }
+      - { $ref: './common.yaml#/parameters/Name' }
+    get:
+      operationId: getScopedPackage
+      summary: Get scoped package metadata
+      responses:
+        '200': { $ref: './common.yaml#/responses/Package' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/{name}/versions:
+    parameters: [{ $ref: './common.yaml#/parameters/Name' }]
+    get:
+      operationId: listVersions
+      summary: List all versions, including yanked versions
+      responses:
+        '200': { $ref: './common.yaml#/responses/Versions' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/@{scope}/{name}/versions:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Scope' }
+      - { $ref: './common.yaml#/parameters/Name' }
+    get:
+      operationId: listScopedVersions
+      summary: List all scoped versions, including yanked versions
+      responses:
+        '200': { $ref: './common.yaml#/responses/Versions' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/{name}/{version}:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Name' }
+      - { $ref: './common.yaml#/parameters/Version' }
+    get:
+      operationId: getVersion
+      summary: Get exact version metadata, including yanked versions
+      responses:
+        '200': { $ref: './common.yaml#/responses/Version' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+    delete:
+      operationId: yankVersion
+      summary: Yank an exact version without deleting its archive
+      description: Requires yank permission and package ownership. Idempotent.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: './common.yaml#/responses/Yanked' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/@{scope}/{name}/{version}:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Scope' }
+      - { $ref: './common.yaml#/parameters/Name' }
+      - { $ref: './common.yaml#/parameters/Version' }
+    get:
+      operationId: getScopedVersion
+      summary: Get exact scoped version metadata, including yanked versions
+      responses:
+        '200': { $ref: './common.yaml#/responses/Version' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+    delete:
+      operationId: yankScopedVersion
+      summary: Yank an exact scoped version without deleting its archive
+      description: Requires yank permission and package ownership. Idempotent.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: './common.yaml#/responses/Yanked' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/{name}/{version}/download:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Name' }
+      - { $ref: './common.yaml#/parameters/Version' }
+    get:
+      operationId: downloadVersion
+      summary: Stream the original archive bytes
+      responses:
+        '200': { $ref: './common.yaml#/responses/Download' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/@{scope}/{name}/{version}/download:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Scope' }
+      - { $ref: './common.yaml#/parameters/Name' }
+      - { $ref: './common.yaml#/parameters/Version' }
+    get:
+      operationId: downloadScopedVersion
+      summary: Stream the original scoped archive bytes
+      responses:
+        '200': { $ref: './common.yaml#/responses/Download' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/{name}/tags:
+    parameters: [{ $ref: './common.yaml#/parameters/Name' }]
+    get:
+      operationId: listTags
+      summary: List unscoped package dist-tags
+      responses:
+        '200': { $ref: './common.yaml#/responses/Tags' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/@{scope}/{name}/tags:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Scope' }
+      - { $ref: './common.yaml#/parameters/Name' }
+    get:
+      operationId: listScopedTags
+      summary: List scoped package dist-tags
+      responses:
+        '200': { $ref: './common.yaml#/responses/Tags' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/{name}/tags/{tag}:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Name' }
+      - { $ref: './common.yaml#/parameters/Tag' }
+    put:
+      operationId: setTag
+      summary: Set a tag to an existing, non-yanked exact version
+      description: Requires publish permission and package ownership.
+      security: [{ bearerAuth: [] }]
+      requestBody: { $ref: './common.yaml#/requestBodies/SetTag' }
+      responses:
+        '200': { $ref: './common.yaml#/responses/Tag' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '409': { $ref: './common.yaml#/responses/Conflict' }
+        '415': { $ref: './common.yaml#/responses/UnsupportedMedia' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+    delete:
+      operationId: deleteTag
+      summary: Remove a tag; repeat removal returns 204
+      description: Requires publish permission and package ownership.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: './common.yaml#/responses/NoContent' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/packages/@{scope}/{name}/tags/{tag}:
+    parameters:
+      - { $ref: './common.yaml#/parameters/Scope' }
+      - { $ref: './common.yaml#/parameters/Name' }
+      - { $ref: './common.yaml#/parameters/Tag' }
+    put:
+      operationId: setScopedTag
+      summary: Set a scoped tag to an existing, non-yanked exact version
+      description: Requires publish permission and package ownership.
+      security: [{ bearerAuth: [] }]
+      requestBody: { $ref: './common.yaml#/requestBodies/SetTag' }
+      responses:
+        '200': { $ref: './common.yaml#/responses/Tag' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '409': { $ref: './common.yaml#/responses/Conflict' }
+        '415': { $ref: './common.yaml#/responses/UnsupportedMedia' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+    delete:
+      operationId: deleteScopedTag
+      summary: Remove a scoped tag; repeat removal returns 204
+      description: Requires publish permission and package ownership.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: './common.yaml#/responses/NoContent' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/responses/Forbidden' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/users/register:
+    post:
+      operationId: registerUser
+      summary: Register a registry account
+      security: []
+      requestBody: { $ref: './common.yaml#/requestBodies/Register' }
+      responses:
+        '201': { $ref: './common.yaml#/responses/User' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '409': { $ref: './common.yaml#/responses/Conflict' }
+        '415': { $ref: './common.yaml#/responses/UnsupportedMedia' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/users/login:
+    post:
+      operationId: loginUser
+      summary: Authenticate and obtain a bearer credential
+      security: []
+      requestBody: { $ref: './common.yaml#/requestBodies/Login' }
+      responses:
+        '200': { $ref: './common.yaml#/responses/Session' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '415': { $ref: './common.yaml#/responses/UnsupportedMedia' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/users/me:
+    get:
+      operationId: getCurrentUser
+      summary: Get the authenticated account, without membership semantics
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: './common.yaml#/responses/User' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/users/tokens:
+    post:
+      operationId: createApiToken
+      summary: Create a token for the current subject; disclose it once
+      description: Requested scopes must be a subset of the caller's permissions.
+      security: [{ bearerAuth: [] }]
+      requestBody: { $ref: './common.yaml#/requestBodies/CreateToken' }
+      responses:
+        '201': { $ref: './common.yaml#/responses/TokenCreated' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '403': { $ref: './common.yaml#/responses/Forbidden' }
+        '415': { $ref: './common.yaml#/responses/UnsupportedMedia' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /api/v1/users/tokens/{id}:
+    parameters: [{ $ref: './common.yaml#/parameters/TokenId' }]
+    delete:
+      operationId: revokeApiToken
+      summary: Revoke the current subject's token
+      description: Repeated revocation of an owned token is 204; unknown or foreign ID is 404.
+      security: [{ bearerAuth: [] }]
+      responses:
+        '204': { $ref: './common.yaml#/responses/NoContent' }
+        '400': { $ref: './common.yaml#/responses/BadRequest' }
+        '401': { $ref: './common.yaml#/responses/Unauthorized' }
+        '404': { $ref: './common.yaml#/responses/NotFound' }
+        '429': { $ref: './common.yaml#/responses/RateLimited' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+  /health:
+    get:
+      operationId: getHealth
+      summary: Check process liveness at the registry origin
+      description: No storage details, account data or readiness guarantee.
+      security: []
+      responses:
+        '200': { $ref: './common.yaml#/responses/Health' }
+        '500': { $ref: './common.yaml#/responses/InternalError' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Opaque API token or login credential; never place in a URL.

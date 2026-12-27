@@ -28,7 +28,7 @@ Yes! AAM's core features work without a network. Use local or Git registries for
 ### How do I install AAM?
 
 ```bash
-pip install aam
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 See [Installation Guide](../getting-started/installation.md) for details.
@@ -272,7 +272,7 @@ Yes:
 
 ```bash
 # Install in CI
-pip install aam
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 
 # Use token for authentication
 export AAM_TOKEN=$SECRET_TOKEN
@@ -299,16 +299,6 @@ aam pkg build --target cursor
 ```
 
 Creates a pre-built bundle for Cursor only.
-
-### Does AAM support MCP?
-
-Yes! AAM can run as an MCP server:
-
-```bash
-aam mcp serve
-```
-
-See [MCP tool integration](../concepts/git-sources.md#mcp-tool-integration) for details.
 
 ## Performance
 

@@ -14,8 +14,10 @@ import logging
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, field_validator, model_validator
 
+from aam_cli.core.platforms import normalize_platform_keys
+from aam_cli.core.safepath import check_workspace
 from aam_cli.utils.paths import (
     ensure_project_workspace,
     get_lock_file_path,
@@ -32,6 +34,7 @@ from aam_cli.utils.yaml_utils import dump_yaml, load_yaml_optional
 
 __all__ = [
     "FileChecksums",
+    "HarnessRecord",
     "LockedPackage",
     "LockFile",
     "ensure_workspace",
@@ -70,6 +73,19 @@ class FileChecksums(BaseModel):
     files: dict[str, str] = {}  # {relative_path: hex_digest}
 
 
+class HarnessRecord(BaseModel):
+    """What one install wrote for one harness (platform).
+
+    ``files`` maps a project-relative key (a file path, or ``path#kind:name``
+    for a section of a shared file) to the SHA-256 of what was written. It is
+    the baseline that later updates compare the user's files against.
+    """
+
+    version: str
+    registry: str | None = None  # Registry name the package came from
+    files: dict[str, str] = {}  # key -> hex SHA-256
+
+
 class LockedPackage(BaseModel):
     """A single resolved package in the lock file."""
 
@@ -91,6 +107,17 @@ class LockedPackage(BaseModel):
     # -----
     source_name: str | None = None
     source_commit: str | None = None
+
+    # -----
+    # Per-harness install records (registry installs). Empty for packages
+    # installed by older versions: their baseline is unknown.
+    # -----
+    harnesses: dict[str, HarnessRecord] = {}
+
+    @field_validator("harnesses")
+    @classmethod
+    def _canonical_harness_names(cls, v: dict[str, HarnessRecord]) -> dict[str, HarnessRecord]:
+        return normalize_platform_keys(v)
 
     @model_validator(mode="after")
     def _validate_source_fields(self) -> "LockedPackage":
@@ -137,6 +164,7 @@ def ensure_workspace(project_dir: Path | None = None) -> Path:
     Returns:
         Path to the workspace directory.
     """
+    check_workspace(project_dir if project_dir is not None else Path.cwd())
     workspace = ensure_project_workspace(project_dir)
 
     # Ensure packages subdirectory

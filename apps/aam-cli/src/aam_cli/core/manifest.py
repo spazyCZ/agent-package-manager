@@ -21,6 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel, field_validator, model_validator
 
+from aam_cli.core.platforms import normalize_platform_keys
 from aam_cli.utils.naming import FULL_NAME_REGEX, NAME_REGEX
 
 ################################################################################
@@ -207,6 +208,12 @@ class PackageManifest(BaseModel):
     # -----
     # Validators
     # -----
+
+    @field_validator("platforms")
+    @classmethod
+    def validate_platform_names(cls, v: dict[str, PlatformConfig]) -> dict[str, PlatformConfig]:
+        """Accept the ``claude`` alias; keys are canonical afterwards."""
+        return normalize_platform_keys(v)
 
     @field_validator("name")
     @classmethod

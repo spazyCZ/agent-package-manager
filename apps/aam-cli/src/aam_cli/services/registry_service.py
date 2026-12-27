@@ -1,7 +1,7 @@
 """Registry service for AAM.
 
 Provides list and add operations for AAM registry sources.
-Returns structured data for use by both CLI and MCP.
+Returns structured data for use by the CLI commands.
 """
 
 ################################################################################

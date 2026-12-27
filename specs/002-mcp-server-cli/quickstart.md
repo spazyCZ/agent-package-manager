@@ -1,5 +1,8 @@
 # Quickstart: MCP Server for AAM CLI
 
+
+> **Historical.** The MCP server described here was removed from the CLI (agents use the registry's own MCP server). This document is kept as a record of the earlier design; `aam mcp` no longer exists and `fastmcp` is no longer a dependency.
+
 **Branch**: `002-mcp-server-cli` | **Date**: 2026-02-08
 
 ## Prerequisites

@@ -50,10 +50,11 @@ class VersionInfo(BaseModel):
     """Version-level metadata for a published package."""
 
     version: str
-    published: str  # ISO 8601
-    checksum: str  # sha256:<hex>
-    size: int  # bytes
+    published: str = ""  # ISO 8601
+    checksum: str = ""  # sha256:<hex>; empty when the registry lists no checksum here
+    size: int = 0  # bytes
     dependencies: dict[str, str] = {}  # name -> constraint
+    yanked: bool = False
 
 
 class PackageMetadata(BaseModel):

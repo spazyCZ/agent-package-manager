@@ -1,5 +1,8 @@
 # Feature Specification: MCP Server for AAM CLI
 
+
+> **Historical.** The MCP server described here was removed from the CLI (agents use the registry's own MCP server). This document is kept as a record of the earlier design; `aam mcp` no longer exists.
+
 **Feature Branch**: `002-mcp-server-cli`  
 **Created**: 2026-02-08  
 **Status**: Draft  

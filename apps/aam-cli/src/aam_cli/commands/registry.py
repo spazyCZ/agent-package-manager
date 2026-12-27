@@ -12,6 +12,7 @@ Provides ``aam registry init``, ``aam registry add``,
 
 import logging
 from pathlib import Path
+from typing import Any
 
 import click
 from rich.console import Console
@@ -139,12 +140,24 @@ def registry_init(
 @click.argument("name")
 @click.argument("url")
 @click.option("--default", is_flag=True, help="Set as default registry")
+@click.option("--token-env", default=None, help="Env var holding the API token (HTTP registries)")
+@click.option(
+    "--organization", default=None, help="Organization to select on the registry (optional)"
+)
+@click.option(
+    "--organization-header",
+    default=None,
+    help="Header carrying the organization (default: X-Registry-Scope)",
+)
 @click.pass_context
 def registry_add(
     ctx: click.Context,
     name: str,
     url: str,
     default: bool,
+    token_env: str | None,
+    organization: str | None,
+    organization_header: str | None,
 ) -> None:
     """Register a new registry source.
 
@@ -152,6 +165,7 @@ def registry_add(
 
         aam registry add local file:///home/user/my-packages
         aam registry add local file:///home/user/packages --default
+        aam registry add corp https://registry.example.com --token-env CORP_TOKEN
     """
     console: Console = ctx.obj["console"]
 
@@ -189,12 +203,21 @@ def registry_add(
         for existing_reg in config.registries:
             existing_reg.default = False
 
+    extra: dict[str, Any] = {}
+    if token_env:
+        extra["token_env"] = token_env
+    if organization:
+        extra["organization"] = organization
+    if organization_header:
+        extra["organization_header"] = organization_header
+
     config.registries.append(
         RegistrySource(
             name=name,
             url=url,
             type="local" if url.startswith("file://") else "http",
             default=default,
+            **extra,
         )
     )
 

@@ -22,7 +22,10 @@ from aam_cli.adapters.factory import create_adapter, is_supported_platform
 from aam_cli.core.config import AamConfig, load_config
 from aam_cli.core.installer import install_packages
 from aam_cli.core.manifest import load_manifest
+from aam_cli.core.platforms import PLATFORMS, normalize_platform
 from aam_cli.core.resolver import resolve_dependencies
+from aam_cli.core.safepath import UnsafePathError
+from aam_cli.core.update import ForeignFilesError, LocalChangesError
 from aam_cli.core.workspace import (
     FileChecksums,
     LockedPackage,
@@ -32,6 +35,7 @@ from aam_cli.core.workspace import (
     read_lock_file,
     write_lock_file,
 )
+from aam_cli.registry.errors import RegistryError
 from aam_cli.registry.factory import create_registry
 from aam_cli.utils.archive import extract_archive
 from aam_cli.utils.checksum import calculate_sha256
@@ -243,8 +247,24 @@ def _read_file_checksums_from_package(
 @click.argument("package")
 @click.option("--platform", default=None, help="Deploy to specific platform")
 @click.option("--no-deploy", is_flag=True, help="Download only, skip deployment")
-@click.option("--force", "-f", is_flag=True, help="Reinstall even if present")
+@click.option(
+    "--force",
+    "-f",
+    is_flag=True,
+    help=(
+        "Reinstall even if present; for registry installs, edited files also need"
+        " --skip-modified or --overwrite-modified"
+    ),
+)
 @click.option("--dry-run", is_flag=True, help="Preview without installing")
+@click.option(
+    "--skip-modified", is_flag=True,
+    help="With --force: replace clean files, leave files you edited alone",
+)
+@click.option(
+    "--overwrite-modified", is_flag=True,
+    help="With --force: overwrite files you edited, after saving them under .aam/backups/",
+)
 @click.option(
     "--global", "-g", "is_global", is_flag=True,
     help="Install to global ~/.aam/ directory",
@@ -257,6 +277,8 @@ def install(
     no_deploy: bool,
     force: bool,
     dry_run: bool,
+    skip_modified: bool,
+    overwrite_modified: bool,
     is_global: bool,
 ) -> None:
     """Install a package and deploy artifacts.
@@ -294,8 +316,14 @@ def install(
     if dry_run:
         console.print("[yellow]Dry run mode — no changes will be made[/yellow]\n")
 
+    if skip_modified and overwrite_modified:
+        raise click.UsageError("--skip-modified and --overwrite-modified exclude each other")
+    ctx.meta["aam.local_changes"] = (
+        "force" if overwrite_modified else "skip" if skip_modified else "refuse"
+    )
+
     config = load_config(project_dir)
-    platform_name = platform or config.default_platform
+    platform_name = normalize_platform(platform or config.default_platform, strict=False)
 
     # -----
     # Determine source type
@@ -488,7 +516,13 @@ def _install_from_registry_or_source(
     if not force and is_package_installed(pkg_name, project_dir):
         lock = read_lock_file(project_dir)
         existing = lock.packages.get(pkg_name)
-        if existing:
+        new_harness = bool(
+            existing
+            and existing.harnesses
+            and not no_deploy
+            and platform_name not in existing.harnesses
+        )
+        if existing and not new_harness:
             console.print(
                 f"{pkg_name}@{existing.version} is already installed. "
                 f"Use --force to reinstall."
@@ -550,7 +584,7 @@ def _install_from_registry_or_source(
                         console.print(
                             f"[red]Error:[/red] Unsupported platform "
                             f"'{platform_name}'. "
-                            "Supported: cursor, copilot, claude, codex"
+                            f"Supported: {', '.join(PLATFORMS)}"
                         )
                         ctx.exit(1)
                         return
@@ -563,12 +597,53 @@ def _install_from_registry_or_source(
                     project_dir,
                     no_deploy=no_deploy,
                     force=force,
+                    local_changes=ctx.meta.get("aam.local_changes", "refuse"),
                 )
 
                 console.print(
                     f"\n[green]✓[/green] Installed {len(installed)} packages"
                 )
                 registry_resolved = True
+
+            except ForeignFilesError as exc:
+                console.print(
+                    f"[red]Error:[/red] {pkg_name} is not installed yet, and these files already "
+                    "exist and were not written by AAM. Nothing was changed:"
+                )
+                for change in exc.changes:
+                    console.print(f"  {change.key}")
+                console.print(
+                    "--skip-modified cannot be used for a first install. Re-run with "
+                    "--force --overwrite-modified to save your versions under .aam/backups/ "
+                    "and replace them, or move the files away."
+                )
+                ctx.exit(1)
+                return
+
+            except LocalChangesError as exc:
+                console.print(
+                    "[red]Error:[/red] These files were changed locally or are not "
+                    "part of an earlier install. Nothing was overwritten:"
+                )
+                for change in exc.changes:
+                    console.print(f"  {change.state}: {change.key}")
+                console.print(
+                    "Re-run with --force --skip-modified to replace only the other files, "
+                    "or --force --overwrite-modified to save your versions under "
+                    ".aam/backups/ and overwrite them."
+                )
+                ctx.exit(1)
+                return
+
+            except RegistryError as exc:
+                console.print(f"[red]Error:[/red] {exc}")
+                ctx.exit(1)
+                return
+
+            except UnsafePathError as exc:
+                console.print(f"[red]Error:[/red] {exc}")
+                ctx.exit(1)
+                return
 
             except ValueError:
                 # -----

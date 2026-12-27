@@ -1,7 +1,7 @@
 """Package initialization (scaffolding) service.
 
 Non-interactive package scaffolding logic shared between the CLI ``aam init``
-command and the ``aam_init_package`` MCP tool. Creates a directory structure
+command. Creates a directory structure
 with ``aam.yaml`` manifest and artifact subdirectories.
 """
 
@@ -15,6 +15,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from aam_cli.core.platforms import PLATFORMS, normalize_platform
 from aam_cli.utils.naming import format_invalid_package_name_message, validate_package_name
 from aam_cli.utils.yaml_utils import dump_yaml
 
@@ -33,7 +34,7 @@ logger = logging.getLogger(__name__)
 ################################################################################
 
 VALID_ARTIFACT_TYPES: list[str] = ["skills", "agents", "prompts", "instructions"]
-VALID_PLATFORMS: list[str] = ["cursor", "claude", "copilot", "codex"]
+VALID_PLATFORMS: list[str] = list(PLATFORMS)
 
 # Default platform-specific configurations
 DEFAULT_PLATFORM_CONFIGS: dict[str, dict[str, Any]] = {
@@ -41,7 +42,7 @@ DEFAULT_PLATFORM_CONFIGS: dict[str, dict[str, Any]] = {
         "skill_scope": "project",
         "deploy_instructions_as": "rules",
     },
-    "claude": {"merge_instructions": True},
+    "claude-code": {"merge_instructions": True},
     "copilot": {"merge_instructions": True},
     "codex": {"skill_scope": "project"},
 }
@@ -125,6 +126,7 @@ def init_package(
     if platforms is None:
         selected_platforms = ["cursor"]
     else:
+        platforms = [normalize_platform(p, strict=False) for p in platforms]
         invalid = [p for p in platforms if p not in VALID_PLATFORMS]
         if invalid:
             raise ValueError(

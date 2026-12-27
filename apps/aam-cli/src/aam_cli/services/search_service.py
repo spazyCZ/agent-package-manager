@@ -2,7 +2,7 @@
 
 Provides unified package search across configured registries and git
 sources.  Returns structured ``SearchResponse`` data for use by both
-the CLI command and the MCP tool.
+the CLI command.
 
 Contracts reference: specs/005-improve-search-ux/contracts/search-service.md
 """

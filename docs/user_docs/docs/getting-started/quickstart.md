@@ -25,7 +25,7 @@ By the end of this quick start, you'll have:
 If you haven't already, install AAM:
 
 ```bash
-pip install aam
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 Verify the installation:

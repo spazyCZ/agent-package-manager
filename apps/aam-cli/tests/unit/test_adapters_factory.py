@@ -56,7 +56,7 @@ class TestAdapterFactory:
         """Factory returns ClaudeAdapter for 'claude' platform."""
         adapter = create_adapter("claude", tmp_path)
         assert isinstance(adapter, ClaudeAdapter)
-        assert adapter.name == "claude"
+        assert adapter.name == "claude-code"
 
     def test_unit_create_codex_adapter(self, tmp_path: Path) -> None:
         """Factory returns CodexAdapter for 'codex' platform."""

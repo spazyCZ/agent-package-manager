@@ -74,7 +74,7 @@ class TestDetectPlatform:
     def test_detect_claude(self, tmp_path: Path) -> None:
         """Detect claude when CLAUDE.md file exists."""
         (tmp_path / "CLAUDE.md").write_text("# Claude\n")
-        assert detect_platform(tmp_path) == "claude"
+        assert detect_platform(tmp_path) == "claude-code"
 
     def test_detect_codex(self, tmp_path: Path) -> None:
         """Detect codex when .codex/ dir exists."""
@@ -145,7 +145,7 @@ class TestSupportedPlatforms:
 
     def test_all_platforms_present(self) -> None:
         """Verify all expected platforms are listed."""
-        expected = {"cursor", "copilot", "claude", "codex"}
+        expected = {"cursor", "copilot", "claude-code", "codex"}
         assert set(SUPPORTED_PLATFORMS) == expected
 
     def test_platforms_is_list(self) -> None:

@@ -28,6 +28,7 @@ from aam_cli.converters.mappings import (
     SINGLE_FILE_INSTRUCTION_TARGETS,
     SKILL_TARGET_DIRS,
 )
+from aam_cli.core.platforms import normalize_platform
 
 ################################################################################
 #                                                                              #
@@ -198,7 +199,7 @@ def _find_instructions(root: Path, platform: str) -> list[Path]:
     finders = {
         "cursor": _find_cursor_instructions,
         "copilot": _find_copilot_instructions,
-        "claude": _find_claude_instructions,
+        "claude-code": _find_claude_instructions,
         "codex": _find_codex_instructions,
     }
     return finders[platform](root)
@@ -223,7 +224,7 @@ def _find_agents(root: Path, platform: str) -> list[Path]:
         if agents_dir.is_dir():
             files.extend(agents_dir.glob("*.agent.md"))
 
-    elif platform == "claude":
+    elif platform == "claude-code":
         agents_dir = root / ".claude" / "agents"
         if agents_dir.is_dir():
             files.extend(agents_dir.glob("*.md"))
@@ -248,7 +249,7 @@ def _find_prompts(root: Path, platform: str) -> list[Path]:
         if d.is_dir():
             files.extend(d.glob("*.prompt.md"))
 
-    elif platform == "claude":
+    elif platform == "claude-code":
         d = root / ".claude" / "prompts"
         if d.is_dir():
             files.extend(d.glob("*.md"))
@@ -267,7 +268,7 @@ def _find_skills(root: Path, platform: str) -> list[Path]:
     base_map = {
         "cursor": ".cursor/skills",
         "copilot": ".github/skills",
-        "claude": ".claude/skills",
+        "claude-code": ".claude/skills",
         "codex": ".agents/skills",
     }
 
@@ -561,7 +562,7 @@ def _convert_agent(
             elif field_name == "handoffs":
                 warnings.append(f"Handoffs are {source_platform}-specific and were removed: {value}.")
             elif field_name == "model":
-                if target_platform in ("cursor", "claude"):
+                if target_platform in ("cursor", "claude-code"):
                     # Cursor/Claude subagents support model but map differently
                     if "model" in supported:
                         new_meta["model"] = "inherit"
@@ -819,6 +820,8 @@ def run_conversion(
     Returns:
         ConversionReport with results for each artifact.
     """
+    source_platform = normalize_platform(source_platform, strict=False)
+    target_platform = normalize_platform(target_platform, strict=False)
     report = ConversionReport(
         source_platform=source_platform,
         target_platform=target_platform,

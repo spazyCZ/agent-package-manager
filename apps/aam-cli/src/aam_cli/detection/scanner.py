@@ -41,6 +41,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from aam_cli.core.platforms import PLATFORMS
+
 ################################################################################
 #                                                                              #
 # LOGGING                                                                      #
@@ -75,7 +77,7 @@ EXCLUDED_DIRS: set[str] = {
 }
 
 # All recognised platform identifiers (used for validation & filtering)
-KNOWN_PLATFORMS: set[str] = {"cursor", "codex", "copilot", "claude"}
+KNOWN_PLATFORMS: set[str] = set(PLATFORMS)
 
 ################################################################################
 #                                                                              #
@@ -349,7 +351,7 @@ def _detect_instructions(root: Path) -> list[DetectedArtifact]:
     # (file_rel, artifact_name, platform, source_dir)
     # -----
     standalone: list[tuple[str, str, str, str]] = [
-        ("CLAUDE.md", "claude-instructions", "claude", ""),
+        ("CLAUDE.md", "claude-instructions", "claude-code", ""),
         ("AGENTS.md", "codex-instructions", "codex", ""),
         (".github/copilot-instructions.md", "copilot-instructions", "copilot", ".github"),
     ]
@@ -649,7 +651,7 @@ def scan_directory(
     # Check for root-level instruction files
     # -----
     standalone_instructions: list[tuple[str, str, str, str]] = [
-        ("CLAUDE.md", "claude-instructions", "claude", ""),
+        ("CLAUDE.md", "claude-instructions", "claude-code", ""),
         ("AGENTS.md", "codex-instructions", "codex", ""),
     ]
     for filename, name, platform, source_dir in standalone_instructions:

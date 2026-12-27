@@ -16,14 +16,13 @@ The package manager for AI agent artifacts. Install, share, and deploy skills, a
 
 [Get Started](getting-started/index.md){ .md-button .md-button--primary }
 [CLI Reference](cli/index.md){ .md-button }
-[MCP Interface](mcp/index.md){ .md-button }
 
 </div>
 
 </div>
 
 <div class="install-block">
-pip install aam
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 </div>
 
 ---
@@ -119,7 +118,7 @@ AAM is designed to be lightweight. Install only what you need based on your plan
 | **pip** | 22.0+ | Install the `aam` package |
 
 ```bash
-pip install aam
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 ```
 
 </div>
@@ -136,79 +135,13 @@ Required when using `aam source add`, `aam source update`, or `aam source enable
 
 </div>
 
-<div class="card" markdown>
-
-### For MCP / IDE Integration
-
-| Tool | Version | Purpose |
-|------|---------|---------|
-| **Cursor**, **Claude Desktop**, **VS Code**, or any MCP client | Latest | Connect to AAM's MCP server |
-
-AAM ships with a built-in MCP server. No extra install needed --- just configure your IDE to spawn `aam mcp serve`.
-
-</div>
-
-<div class="card" markdown>
-
-### For Package Authoring & Publishing
-
-| Tool | Version | Purpose |
-|------|---------|---------|
-| **Text editor** | Any | Edit `aam.yaml` manifests and artifact files |
-| **Git** | 2.25+ | Version control your packages |
-
-Use `aam pkg create` or `aam pkg init` to scaffold packages, then `aam pkg publish` to share them.
-
-</div>
-
-</div>
-
-!!! tip "Check your environment"
-    Run `aam doctor` at any time to verify your setup. It checks Python version, configuration files, registry accessibility, and package integrity.
-
----
-
-## Get Started
-
-<div class="grid" markdown>
-
-<div class="card" markdown>
-
-### :material-download: Install AAM
-
-Install with pip, set your default AI platform, and configure a local registry. Everything you need in five minutes.
-
-[Installation guide](getting-started/installation.md){ .md-button .md-button--primary }
-
-</div>
-
-<div class="card" markdown>
-
-### :material-rocket-launch: Quick Start
-
-Create a registry, build a package, publish it, and install it --- all in a single walkthrough.
-
-[Quick start](getting-started/quickstart.md){ .md-button .md-button--primary }
-
-</div>
-
-<div class="card" markdown>
-
-### :material-package-variant: Your First Package
-
-Build a complete package with skills, agents, prompts, and instructions from scratch.
-
-[First package](getting-started/first-package.md){ .md-button .md-button--primary }
-
-</div>
-
 </div>
 
 ---
 
 ## CLI Reference
 
-AAM provides a comprehensive CLI organized into command groups. Every command is also available as an MCP tool for IDE agents.
+AAM provides a comprehensive CLI organized into command groups.
 
 | Command Group | Key Commands | What It Does |
 |---------------|-------------|--------------|
@@ -222,58 +155,6 @@ AAM provides a comprehensive CLI organized into command groups. Every command is
 | **Diagnostics** | [`aam doctor`](cli/doctor.md) | Run health checks on your AAM setup |
 
 [Full CLI reference](cli/index.md){ .md-button }
-
----
-
-## MCP Interface
-
-AAM ships with a built-in **MCP (Model Context Protocol) server** that lets AI agents in your IDE manage packages directly --- no terminal required.
-
-<div class="grid" markdown>
-
-<div class="card" markdown>
-
-### Read-Only Tools (17)
-
-Search packages, list sources, check configuration, verify integrity, and run diagnostics. Always safe, always available.
-
-</div>
-
-<div class="card" markdown>
-
-### Write Tools (12)
-
-Install, uninstall, upgrade, and publish packages. Create packages and manage sources. Requires explicit `--allow-write` opt-in.
-
-</div>
-
-<div class="card" markdown>
-
-### Resources (9)
-
-Passive data endpoints: installed packages, configuration, registries, source lists, and manifest data. Available to any connected agent.
-
-</div>
-
-<div class="card" markdown>
-
-### IDE Integration
-
-Works with **Cursor**, **Claude Desktop**, **VS Code**, **Windsurf**, and any MCP-compatible client. One line of config to connect.
-
-</div>
-
-</div>
-
-```bash
-# Start MCP server (read-only, safe for exploration)
-aam mcp serve
-
-# Start with full read/write access
-aam mcp serve --allow-write
-```
-
-[MCP Interface documentation](mcp/index.md){ .md-button }
 
 ---
 

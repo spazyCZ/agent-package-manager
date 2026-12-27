@@ -27,6 +27,7 @@ from aam_cli.core.installer import (
 from aam_cli.core.installer import (
     install_packages as core_install_packages,
 )
+from aam_cli.core.platforms import normalize_platform
 from aam_cli.core.resolver import resolve_dependencies
 from aam_cli.core.workspace import (
     FileChecksums,
@@ -58,7 +59,7 @@ logger = logging.getLogger(__name__)
 
 # In-process lock serializes all workspace-mutating operations
 # (install, uninstall, publish, config set, registry add) to prevent
-# race conditions when multiple MCP tool calls arrive concurrently.
+# race conditions between concurrent callers.
 _workspace_lock = threading.Lock()
 
 ################################################################################
@@ -136,7 +137,7 @@ def install_packages(
     )
 
     effective_dir = project_dir or Path.cwd()
-    platform_name = platform or config.default_platform
+    platform_name = normalize_platform(platform or config.default_platform, strict=False)
 
     installed: list[dict[str, Any]] = []
     already_installed: list[str] = []

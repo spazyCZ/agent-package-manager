@@ -1,5 +1,8 @@
 # Tasks: MCP Server for AAM CLI
 
+
+> **Historical.** The MCP server described here was removed from the CLI (agents use the registry's own MCP server). This document is kept as a record of the earlier design; `aam mcp` no longer exists and `fastmcp` is no longer a dependency.
+
 **Input**: Design documents from `/specs/002-mcp-server-cli/`
 **Prerequisites**: plan.md (required), spec.md (required), research.md, data-model.md, contracts/mcp-tools.md, contracts/mcp-resources.md
 

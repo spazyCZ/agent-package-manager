@@ -16,7 +16,7 @@ import logging
 import click
 
 from aam_cli.commands.create_package import create_package
-from aam_cli.detection.scanner import KNOWN_PLATFORMS
+from aam_cli.core.platforms import PlatformParam
 
 ################################################################################
 #                                                                              #
@@ -54,7 +54,7 @@ logger = logging.getLogger(__name__)
     "-p",
     "platforms",
     multiple=True,
-    type=click.Choice(sorted(KNOWN_PLATFORMS), case_sensitive=False),
+    type=PlatformParam(),
     help="Filter to artifacts from a specific platform",
 )
 @click.option(

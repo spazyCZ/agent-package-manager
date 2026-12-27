@@ -194,6 +194,8 @@ def _resolve_from_registries(
                 break
 
         checksum = version_info.checksum if version_info else ""
+        if not checksum and hasattr(registry, "get_version_checksum"):
+            checksum = registry.get_version_checksum(name, best)
 
         # -----
         # Try to load the manifest from the archive

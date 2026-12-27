@@ -1,0 +1,242 @@
+# Draft 1. Source revisions are recorded in docs/registry-api/implementation-spec.md.
+parameters:
+  Name:
+    name: name
+    in: path
+    required: true
+    schema: { $ref: './schemas.yaml#/Name' }
+  Scope:
+    name: scope
+    in: path
+    required: true
+    description: Scope without the literal @; scope and name are separate segments.
+    schema: { $ref: './schemas.yaml#/Scope' }
+  Version:
+    name: version
+    in: path
+    required: true
+    schema: { $ref: './schemas.yaml#/Version' }
+  Tag:
+    name: tag
+    in: path
+    required: true
+    schema: { $ref: './schemas.yaml#/Tag' }
+  TokenId:
+    name: id
+    in: path
+    required: true
+    schema: { type: string, format: uuid }
+  Query:
+    name: q
+    in: query
+    description: Case-insensitive substring in name, description or keywords; omitted or empty lists all.
+    schema: { type: string, default: '' }
+  ArtifactType:
+    name: type
+    in: query
+    schema: { $ref: './schemas.yaml#/ArtifactType' }
+  Page:
+    name: page
+    in: query
+    schema: { type: integer, minimum: 1, default: 1 }
+  Limit:
+    name: limit
+    in: query
+    schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+requestBodies:
+  Publish:
+    required: true
+    content:
+      multipart/form-data:
+        schema:
+          type: object
+          required: [archive]
+          additionalProperties: false
+          dependentRequired:
+            signature: [signature_type]
+            signature_type: [signature]
+          properties:
+            archive:
+              type: string
+              format: binary
+              description: Raw .aam tar.gz file part, 1..50,000,000 bytes; not base64.
+            signature: { type: string, format: binary }
+            signature_type: { type: string, enum: [sigstore, gpg] }
+        encoding:
+          archive: { contentType: application/gzip }
+          signature: { contentType: application/octet-stream }
+  SetTag:
+    required: true
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/SetTag' }
+  Register:
+    required: true
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/Register' }
+  Login:
+    required: true
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/Login' }
+  CreateToken:
+    required: true
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/CreateToken' }
+headers:
+  ApiVersion: &apiVersion
+    description: API major version, required on success, empty responses and errors.
+    required: true
+    schema: { type: string, const: '1' }
+  CacheControl: &cacheControl
+    description: Responses must not be stored in shared or client caches.
+    required: true
+    schema: { type: string, const: no-store }
+responses:
+  Search:
+    description: Visible packages only; totals and pagination exclude concealed packages.
+    headers: &standardHeaders
+      X-AAM-API-Version: *apiVersion
+      Cache-Control: *cacheControl
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/SearchResult' }
+  Package:
+    description: Package metadata; name is the full name and unscoped scope is empty.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/Package' }
+  Versions:
+    description: All versions in descending SemVer precedence; see specification for ties.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/VersionList' }
+  Version:
+    description: Metadata for an exact version; contains no governance fields.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/VersionMetadata' }
+  Download:
+    description: Original archive bytes, including when the exact version is yanked; no redirect.
+    headers:
+      X-AAM-API-Version: *apiVersion
+      Cache-Control: *cacheControl
+      Content-Disposition:
+        description: Attachment filename is name-version.aam, using the unscoped name part.
+        required: true
+        schema: { type: string, pattern: '^attachment; filename="[a-z0-9-]+-[0-9A-Za-z.+-]+\.aam"$' }
+      Content-Length:
+        required: true
+        schema: { type: integer, minimum: 1, maximum: 50000000 }
+      X-Checksum-SHA256:
+        required: true
+        schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+    content:
+      application/gzip:
+        schema: { type: string, format: binary }
+  Published:
+    description: Archive, metadata and tags committed atomically; version is immutable.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/Published' }
+  Yanked:
+    description: Soft yank only; subsequent identical requests preserve yanked_at.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/Yanked' }
+  Tags:
+    description: Current tag to exact-version mapping, with no dangling or yanked targets.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/TagList' }
+  Tag:
+    description: Current value of the created or replaced tag.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/TagResult' }
+  NoContent:
+    description: Successful operation; zero response body bytes.
+    headers: *standardHeaders
+  User:
+    description: Account details returned only to that subject or immediately after registration.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/User' }
+  Session:
+    description: Login credential; expiration is an RFC 3339 timestamp in the future.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/Session' }
+  TokenCreated:
+    description: New API token; the token value is disclosed in this response only.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/TokenCreated' }
+  Health:
+    description: Process is live; dependencies are not probed.
+    headers: *standardHeaders
+    content:
+      application/json:
+        schema: { $ref: './schemas.yaml#/Health' }
+  BadRequest:
+    description: invalid_request, invalid_manifest, invalid_archive, checksum_mismatch or signature_invalid.
+    headers: *standardHeaders
+    content: &errorContent
+      application/json:
+        schema: { $ref: './schemas.yaml#/Error' }
+  Unauthorized:
+    description: unauthorized; missing, malformed, invalid, expired or revoked credential, or invalid login.
+    headers:
+      X-AAM-API-Version: *apiVersion
+      Cache-Control: *cacheControl
+      WWW-Authenticate:
+        required: true
+        schema: { type: string, const: Bearer }
+    content: *errorContent
+  Forbidden:
+    description: forbidden; authenticated caller lacks permission or ownership of a visible resource.
+    headers: *standardHeaders
+    content: *errorContent
+  NotFound:
+    description: >-
+      package_not_found, version_not_found or token_not_found. Concealed packages
+      and versions use exactly the same body as absent ones, with no details.
+    headers: *standardHeaders
+    content: *errorContent
+  Conflict:
+    description: version_exists, version_yanked or account_exists.
+    headers: *standardHeaders
+    content: *errorContent
+  TooLarge:
+    description: archive_too_large; archive part exceeds 50,000,000 bytes.
+    headers: *standardHeaders
+    content: *errorContent
+  UnsupportedMedia:
+    description: unsupported_media_type; wrong request or multipart-part media type.
+    headers: *standardHeaders
+    content: *errorContent
+  RateLimited:
+    description: rate_limited; retry after the provided number of seconds.
+    headers:
+      X-AAM-API-Version: *apiVersion
+      Cache-Control: *cacheControl
+      Retry-After:
+        required: true
+        schema: { type: integer, minimum: 1 }
+    content: *errorContent
+  InternalError:
+    description: internal_error; generic message, no storage paths or diagnostic details.
+    headers: *standardHeaders
+    content: *errorContent

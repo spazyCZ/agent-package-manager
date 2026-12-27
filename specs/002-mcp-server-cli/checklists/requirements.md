@@ -1,5 +1,8 @@
 # Specification Quality Checklist: MCP Server for AAM CLI
 
+
+> **Historical.** The MCP server described here was removed from the CLI (agents use the registry's own MCP server). This document is kept as a record of the earlier design; `aam mcp` no longer exists and `fastmcp` is no longer a dependency.
+
 **Purpose**: Validate specification completeness and quality before proceeding to planning  
 **Created**: 2026-02-08  
 **Feature**: [spec.md](../spec.md)

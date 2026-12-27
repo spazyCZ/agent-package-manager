@@ -17,6 +17,7 @@ import click
 from rich.console import Console
 from rich.prompt import Confirm, Prompt
 
+from aam_cli.core.platforms import PLATFORMS
 from aam_cli.utils.naming import format_invalid_package_name_message, validate_package_name
 from aam_cli.utils.yaml_utils import dump_yaml
 
@@ -36,7 +37,7 @@ logger = logging.getLogger(__name__)
 ################################################################################
 
 ARTIFACT_TYPES: list[str] = ["skills", "agents", "prompts", "instructions"]
-PLATFORM_NAMES: list[str] = ["cursor", "claude", "copilot", "codex"]
+PLATFORM_NAMES: list[str] = list(PLATFORMS)
 
 ################################################################################
 #                                                                              #
@@ -133,8 +134,8 @@ def init_package(ctx: click.Context, name: str | None) -> None:
             "skill_scope": "project",
             "deploy_instructions_as": "rules",
         }
-    if "claude" in selected_platforms:
-        platforms_config["claude"] = {"merge_instructions": True}
+    if "claude-code" in selected_platforms:
+        platforms_config["claude-code"] = {"merge_instructions": True}
     if "copilot" in selected_platforms:
         platforms_config["copilot"] = {"merge_instructions": True}
     if "codex" in selected_platforms:

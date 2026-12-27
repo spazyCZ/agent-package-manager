@@ -10,7 +10,7 @@ aam upgrade [PACKAGE] [OPTIONS]
 
 ## Description
 
-Upgrade outdated packages that were installed from git sources. Without arguments, upgrades all outdated packages. Specify a package name to upgrade a single package.
+Upgrade outdated packages that were installed from git sources or from a registry. Registry packages are handled by the same engine as [`aam update`](update.md): files you edited are refused, never overwritten silently. Without arguments, upgrades all outdated packages. Specify a package name to upgrade a single package.
 
 Before overwriting files, AAM checks for local modifications. If modifications are detected, you'll be prompted to choose: backup and continue, skip the package, view a diff, or force overwrite.
 
@@ -25,7 +25,9 @@ Before overwriting files, AAM checks for local modifications. If modifications a
 | Option | Short | Default | Description |
 |--------|-------|---------|-------------|
 | `--dry-run` | | false | Preview changes without applying |
-| `--force` | `-f` | false | Skip local modification warnings |
+| `--force` | `-f` | false | Skip local modification warnings (registry packages: save your files under `.aam/backups/`, then overwrite) |
+| `--skip-modified` | | false | Registry packages: update clean files, leave edited files |
+| `--allow-major` | | false | Registry packages: allow a change of major version |
 | `--global` | `-g` | false | Upgrade packages in global `~/.aam/` directory |
 
 ## Examples
@@ -131,3 +133,11 @@ aam upgrade code-review
 ### Source-Only
 
 `aam upgrade` only works with packages installed from git sources. Registry-installed packages should be upgraded by running `aam install <package>@<version>` with the desired version.
+
+## Which installs are protected
+
+The safety described here (detecting files you edited, backups under `.aam/backups/`, all-or-nothing
+rollback) applies to packages **installed from an HTTP registry**. Packages from git sources,
+local folders or `.aam` archives are still installed and upgraded the old way: the new files overwrite
+the old ones without a backup. To protect local edits to those, commit them (or copy them aside)
+before running `aam install --force` or `aam upgrade`; `aam diff` and `aam verify` show what changed.

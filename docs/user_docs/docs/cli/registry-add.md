@@ -26,6 +26,11 @@ Registered registries are stored in the global configuration file.
 | Option | Short | Default | Description |
 |--------|-------|---------|-------------|
 | `--default` | | false | Set this registry as the default |
+| `--token-env NAME` | | none | HTTP registries: environment variable that holds the API token |
+| `--organization VALUE` | | none | HTTP registries: organization to select (sent in a header; omit it unless the registry asks for it) |
+| `--organization-header NAME` | | `X-Registry-Scope` | Header that carries the organization |
+
+See [HTTP registries](../concepts/http-registries.md) for tokens and what is sent where.
 
 ## Examples
 
@@ -55,7 +60,7 @@ aam registry add local file:///home/user/packages --default
 ### Example 3: Add HTTP Registry
 
 ```bash
-aam registry add aam-central https://registry.aam.dev
+aam registry add aam-central https://registry.aam.dev --token-env AAM_TOKEN
 ```
 
 **Output:**

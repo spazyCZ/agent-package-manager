@@ -71,7 +71,7 @@ class TestInitService:
             platforms=["cursor", "claude"],
         )
 
-        assert result["platforms"] == ["cursor", "claude"]
+        assert result["platforms"] == ["cursor", "claude-code"]
 
     def test_unit_init_scoped_name(self, tmp_path: object) -> None:
         """Verify scoped name creates directory using bare name."""

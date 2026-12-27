@@ -15,20 +15,39 @@ Orchestrates the full install flow:
 ################################################################################
 
 import logging
+import shutil
 from pathlib import Path
 
 from aam_cli.adapters.base import PlatformAdapter
 from aam_cli.core.config import AamConfig
+from aam_cli.core.deploy import (
+    StagedEntry,
+    deploy_package_files,
+    stage_package,
+)
 from aam_cli.core.manifest import load_manifest
 from aam_cli.core.resolver import ResolvedPackage
+from aam_cli.core.safepath import check_package_paths
+from aam_cli.core.transaction import Transaction, check_no_pending_recovery
+from aam_cli.core.update import (
+    ForeignFilesError,
+    Mode,
+    PairResult,
+    apply_pair,
+    backup_path,
+    classify,
+    finalize_harness_record,
+)
 from aam_cli.core.workspace import (
     LockedPackage,
+    LockFile,
     ensure_workspace,
     get_packages_dir,
     read_lock_file,
     write_lock_file,
 )
 from aam_cli.registry.base import Registry
+from aam_cli.registry.errors import ChecksumMismatchError
 from aam_cli.registry.factory import create_registry
 from aam_cli.utils.checksum import verify_sha256
 from aam_cli.utils.naming import parse_package_name, to_filesystem_name
@@ -56,6 +75,7 @@ def install_packages(
     project_dir: Path | None = None,
     no_deploy: bool = False,
     force: bool = False,
+    local_changes: Mode = "refuse",
 ) -> list[str]:
     """Install resolved packages: download, verify, extract, deploy.
 
@@ -66,12 +86,15 @@ def install_packages(
         project_dir: Project root directory.
         no_deploy: If True, skip platform deployment.
         force: If True, reinstall even if already installed.
+        local_changes: What to do with files the user changed (``refuse``,
+            ``skip`` or ``force``; ``force`` saves them under ``.aam/backups/``).
 
     Returns:
         List of installed package names (including version).
 
     Raises:
-        ValueError: If checksum verification fails.
+        ChecksumMismatchError: If checksum verification fails.
+        LocalChangesError: In ``refuse`` mode when user-changed files are in the way.
     """
     logger.info(
         f"Installing {len(resolved_packages)} packages: no_deploy={no_deploy}, force={force}"
@@ -79,10 +102,46 @@ def install_packages(
 
     ensure_workspace(project_dir)
     packages_dir = get_packages_dir(project_dir)
+    check_no_pending_recovery(packages_dir)
+    project_root = (project_dir or Path.cwd()).resolve()
 
     lock = read_lock_file(project_dir)
+    candidate = lock.model_copy(deep=True)
     installed_names: list[str] = []
+    tx = Transaction()
 
+    try:
+        _install_loop(
+            resolved_packages, adapter, config, no_deploy, force,
+            candidate, packages_dir, project_root, installed_names, local_changes, tx,
+        )
+        if installed_names:
+            write_lock_file(candidate, project_dir)  # publication: the record comes last
+        tx.commit()
+    except BaseException as exc:
+        failure = tx.fail_with(exc)
+        if failure is exc:
+            raise
+        raise failure from exc
+    finally:
+        _cleanup(packages_dir, keep_staging=tx.incomplete)
+    return installed_names
+
+
+def _install_loop(
+    resolved_packages: list[ResolvedPackage],
+    adapter: PlatformAdapter | None,
+    config: AamConfig,
+    no_deploy: bool,
+    force: bool,
+    lock: LockFile,
+    packages_dir: Path,
+    project_root: Path,
+    installed_names: list[str],
+    local_changes: Mode,
+    tx: Transaction,
+) -> None:
+    """Apply each package to *lock* (a candidate copy) and the project; see :func:`install_packages`."""
     for pkg in resolved_packages:
         pkg_label = f"{pkg.name}@{pkg.version}"
 
@@ -91,87 +150,120 @@ def install_packages(
         # -----
         if pkg.name in lock.packages and not force:
             existing = lock.packages[pkg.name]
-            if existing.version == pkg.version:
+            deploys_new_harness = (
+                adapter is not None
+                and not no_deploy
+                and bool(existing.harnesses)
+                and adapter.name not in existing.harnesses
+            )
+            if existing.version == pkg.version and not deploys_new_harness:
                 logger.info(f"Already installed: {pkg_label}, skipping")
                 continue
 
         # -----
-        # Step 1: Download the archive
+        # Step 1: Download the archive (verified inside the registry client)
         # -----
         logger.info(f"Downloading {pkg_label} from '{pkg.source}'")
 
+        scope, base_name = parse_package_name(pkg.name)
+        check_package_paths(project_root, to_filesystem_name(scope, base_name), pkg.version)
         registry = _get_registry(pkg.source, config)
         archive_dest = packages_dir / ".downloads"
         archive_path = registry.download(pkg.name, pkg.version, archive_dest)
 
         # -----
-        # Step 2: Verify checksum
+        # Step 2: Verify checksum (fail closed: nothing has been touched yet)
         # -----
         if pkg.checksum and config.security.require_checksum:
             if not verify_sha256(archive_path, pkg.checksum):
-                raise ValueError(
+                raise ChecksumMismatchError(
                     f"Checksum verification failed for {pkg_label}. The archive may be corrupted."
                 )
             logger.info(f"Checksum verified: {pkg_label}")
 
         # -----
-        # Step 3: Extract to .aam/packages/<fs-name>/
+        # Step 3: Extract and stage the deployment away from the project
         # -----
         scope, base_name = parse_package_name(pkg.name)
         fs_name = to_filesystem_name(scope, base_name)
         extract_dir = packages_dir / fs_name
+        staging_dir = packages_dir / ".staging" / fs_name
 
-        from aam_cli.utils.archive import extract_archive
+        from aam_cli.utils.archive import extract_archive_checked as extract_archive
 
-        if extract_dir.exists():
-            import shutil
+        if staging_dir.exists():
+            shutil.rmtree(staging_dir)
+        extract_archive(archive_path, staging_dir / "package", trusted_root=project_root)
+        staged_package = staging_dir / "package"
 
-            shutil.rmtree(extract_dir)
+        entries: dict[str, StagedEntry] = {}
+        if not no_deploy and adapter is not None:
+            entries = stage_package(staged_package, adapter.name, staging_dir / "tree")
 
-        extract_archive(archive_path, extract_dir)
+        # -----
+        # Step 4: Read what the record needs before anything is changed
+        # -----
+        deps: dict[str, str] = {}
+        if (staged_package / "aam.yaml").is_file():
+            deps = dict(load_manifest(staged_package).dependencies)
+
+        # -----
+        # Step 5: Apply. Every step registers its undo; nothing is discarded
+        # before the record is published.
+        # -----
+        harness = adapter.name if (adapter is not None and not no_deploy) else None
+        previous = lock.packages.get(pkg.name)
+        recorded = (
+            previous.harnesses[harness].files
+            if previous is not None and harness is not None and harness in previous.harnesses
+            else None
+        )
+        changes = classify(project_root, recorded, entries, restore=force) if harness is not None else []
+        foreign = [c for c in changes if c.state == "untracked" and c.action == "change"]
+        if previous is None and local_changes == "skip" and foreign:
+            # A first install cannot be recorded as complete while skipping files: stop before any change.
+            raise ForeignFilesError(foreign)
+        tx.swap_directory(staged_package, extract_dir, packages_dir / ".staging" / f"{fs_name}.old")
+        pair: PairResult | None = None
+        if harness is not None:
+            pair = apply_pair(
+                project_root, recorded, entries, changes, local_changes,
+                backup_path(project_root, fs_name),
+            )
+            tx.on_rollback(pair.undo)
         logger.info(f"Extracted {pkg_label} to {extract_dir}")
 
         # -----
-        # Step 4: Deploy via platform adapter
+        # Step 6: Candidate record (the live lock is untouched until publication)
         # -----
-        if not no_deploy and adapter is not None:
-            _deploy_package(extract_dir, adapter)
-
-        # -----
-        # Step 5: Update lock file entry
-        # -----
-        deps: dict[str, str] = {}
-        manifest_path = extract_dir / "aam.yaml"
-        if manifest_path.is_file():
-            manifest = load_manifest(extract_dir)
-            deps = dict(manifest.dependencies)
-
-        lock.packages[pkg.name] = LockedPackage(
-            version=pkg.version,
-            source=pkg.source,
-            checksum=pkg.checksum,
-            dependencies=deps,
-        )
-
+        partial = pair is not None and bool(pair.skipped)
+        if previous is None:
+            record = LockedPackage(
+                version=pkg.version, source=pkg.source, checksum=pkg.checksum, dependencies=deps
+            )
+        else:
+            record = previous.model_copy(deep=True)
+            if not partial:
+                record.version, record.source = pkg.version, pkg.source
+                record.checksum, record.dependencies = pkg.checksum, deps
+        if harness is not None and pair is not None:
+            finalize_harness_record(
+                record, harness, pkg.version, pkg.source, pair,
+                previous.version if previous is not None else None,
+            )
+        lock.packages[pkg.name] = record
         installed_names.append(pkg_label)
         logger.info(f"Installed {pkg_label}")
 
-    # -----
-    # Step 6: Persist the lock file
-    # -----
-    write_lock_file(lock, project_dir)
-
-    # -----
-    # Clean up download directory
-    # -----
-    downloads_dir = packages_dir / ".downloads"
-    if downloads_dir.exists():
-        import shutil
-
-        shutil.rmtree(downloads_dir, ignore_errors=True)
-
     logger.info(f"Installation complete: {len(installed_names)} packages installed")
-    return installed_names
+
+
+def _cleanup(packages_dir: Path, keep_staging: bool = False) -> None:
+    """Remove download and staging leftovers (staging stays if it holds recovery material)."""
+    for name in (".downloads",) if keep_staging else (".downloads", ".staging"):
+        leftover = packages_dir / name
+        if leftover.exists():
+            shutil.rmtree(leftover, ignore_errors=True)
 
 
 ################################################################################
@@ -213,25 +305,4 @@ def _deploy_package(
         package_dir: Path to the extracted package directory.
         adapter: Platform adapter for deployment.
     """
-    manifest = load_manifest(package_dir)
-
-    config_dict: dict[str, str] = {}
-
-    # -----
-    # Deploy each artifact type
-    # -----
-    for artifact_type, artifact_ref in manifest.all_artifacts:
-        artifact_path = package_dir / artifact_ref.path
-
-        if artifact_type == "skill":
-            adapter.deploy_skill(artifact_path, artifact_ref, config_dict)
-        elif artifact_type == "agent":
-            adapter.deploy_agent(artifact_path, artifact_ref, config_dict)
-        elif artifact_type == "prompt":
-            adapter.deploy_prompt(artifact_path, artifact_ref, config_dict)
-        elif artifact_type == "instruction":
-            adapter.deploy_instruction(artifact_path, artifact_ref, config_dict)
-
-    logger.info(
-        f"Deployed {manifest.artifact_count} artifacts from {manifest.name}@{manifest.version}"
-    )
+    deploy_package_files(package_dir, adapter)

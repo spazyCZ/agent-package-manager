@@ -64,7 +64,7 @@ class ClaudeAdapter:
         Args:
             project_root: Root directory of the user's project.
         """
-        self.name = "claude"
+        self.name = "claude-code"
         self.project_root = project_root.resolve()
         self.claude_dir = self.project_root / ".claude"
 

@@ -1,0 +1,4 @@
+{
+  "canonical": ["claude-code", "codex", "copilot", "cursor"],
+  "aliases": {"claude": "claude-code"}
+}

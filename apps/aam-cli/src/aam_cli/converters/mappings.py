@@ -27,7 +27,6 @@ logger = logging.getLogger(__name__)
 #                                                                              #
 ################################################################################
 
-PLATFORMS = ("cursor", "copilot", "claude", "codex")
 
 ################################################################################
 #                                                                              #
@@ -42,13 +41,13 @@ INSTRUCTION_PATHS: dict[str, list[str]] = {
         ".github/copilot-instructions.md",
         ".github/instructions/*.instructions.md",
     ],
-    "claude": ["CLAUDE.md", ".claude/CLAUDE.md"],
+    "claude-code": ["CLAUDE.md", ".claude/CLAUDE.md"],
     "codex": ["AGENTS.md", "AGENTS.override.md"],
 }
 
 # Single-file instruction targets (always-on, no per-file frontmatter)
 SINGLE_FILE_INSTRUCTION_TARGETS: dict[str, str] = {
-    "claude": "CLAUDE.md",
+    "claude-code": "CLAUDE.md",
     "codex": "AGENTS.md",
 }
 
@@ -61,20 +60,20 @@ SINGLE_FILE_INSTRUCTION_TARGETS: dict[str, str] = {
 AGENT_PATHS: dict[str, list[str]] = {
     "cursor": [".cursor/rules/agent-*.mdc", ".cursor/agents/*.md"],
     "copilot": [".github/agents/*.agent.md"],
-    "claude": [".claude/agents/*.md"],
+    "claude-code": [".claude/agents/*.md"],
     "codex": [],  # Codex uses sections within AGENTS.md
 }
 
 AGENT_TARGET_DIRS: dict[str, str] = {
     "cursor": ".cursor/agents",
     "copilot": ".github/agents",
-    "claude": ".claude/agents",
+    "claude-code": ".claude/agents",
 }
 
 AGENT_TARGET_EXTENSIONS: dict[str, str] = {
     "cursor": ".md",
     "copilot": ".agent.md",
-    "claude": ".md",
+    "claude-code": ".md",
 }
 
 ################################################################################
@@ -86,20 +85,20 @@ AGENT_TARGET_EXTENSIONS: dict[str, str] = {
 PROMPT_PATHS: dict[str, list[str]] = {
     "cursor": [".cursor/prompts/*.md", ".cursor/commands/*.md"],
     "copilot": [".github/prompts/*.prompt.md"],
-    "claude": [".claude/prompts/*.md"],
+    "claude-code": [".claude/prompts/*.md"],
     "codex": [],  # Codex has no prompt file concept
 }
 
 PROMPT_TARGET_DIRS: dict[str, str] = {
     "cursor": ".cursor/commands",
     "copilot": ".github/prompts",
-    "claude": ".claude/prompts",
+    "claude-code": ".claude/prompts",
 }
 
 PROMPT_TARGET_EXTENSIONS: dict[str, str] = {
     "cursor": ".md",
     "copilot": ".prompt.md",
-    "claude": ".md",
+    "claude-code": ".md",
 }
 
 ################################################################################
@@ -111,14 +110,14 @@ PROMPT_TARGET_EXTENSIONS: dict[str, str] = {
 SKILL_PATHS: dict[str, list[str]] = {
     "cursor": [".cursor/skills/*/SKILL.md"],
     "copilot": [".github/skills/*/SKILL.md"],
-    "claude": [".claude/skills/*/SKILL.md"],
+    "claude-code": [".claude/skills/*/SKILL.md"],
     "codex": [".agents/skills/*/SKILL.md"],
 }
 
 SKILL_TARGET_DIRS: dict[str, str] = {
     "cursor": ".cursor/skills",
     "copilot": ".github/skills",
-    "claude": ".claude/skills",
+    "claude-code": ".claude/skills",
     "codex": ".agents/skills",
 }
 
@@ -135,7 +134,7 @@ AGENT_SUPPORTED_FIELDS: dict[str, set[str]] = {
         "name", "description", "tools", "model", "agents",
         "handoffs", "user-invokable", "target",
     },
-    "claude": {"name", "description"},
+    "claude-code": {"name", "description"},
     "codex": set(),  # Codex agents are just markdown sections
 }
 
@@ -149,7 +148,7 @@ AGENT_SUPPORTED_FIELDS: dict[str, set[str]] = {
 PROMPT_SUPPORTED_FIELDS: dict[str, set[str]] = {
     "cursor": set(),  # Cursor prompts/commands are plain markdown
     "copilot": {"description", "name", "agent", "model", "tools", "argument-hint"},
-    "claude": set(),  # Claude prompts are plain markdown
+    "claude-code": set(),  # Claude prompts are plain markdown
     "codex": set(),
 }
 
@@ -163,7 +162,7 @@ PROMPT_SUPPORTED_FIELDS: dict[str, set[str]] = {
 INSTRUCTION_SUPPORTED_FIELDS: dict[str, set[str]] = {
     "cursor": {"description", "alwaysApply", "globs"},
     "copilot": {"name", "description", "applyTo"},
-    "claude": set(),  # Claude instructions are plain markdown
+    "claude-code": set(),  # Claude instructions are plain markdown
     "codex": set(),  # Codex instructions are plain markdown
 }
 

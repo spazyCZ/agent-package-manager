@@ -129,6 +129,7 @@ nav:
     - Artifact Types: concepts/artifacts.md
     - Git Sources: concepts/git-sources.md
     - Registries: concepts/registries.md
+    - HTTP Registries: concepts/http-registries.md
     - Dependency Resolution: concepts/dependencies.md
     - Platform Adapters: concepts/platform-adapters.md
     - Security & Signing: concepts/security.md
@@ -140,6 +141,7 @@ nav:
     - Package Management:
       - aam install: cli/install.md
       - aam uninstall: cli/uninstall.md
+      - aam update: cli/update.md
       - aam upgrade: cli/upgrade.md
       - aam outdated: cli/outdated.md
       - aam search: cli/search.md
@@ -166,6 +168,7 @@ nav:
     - Registry Management:
       - aam registry init: cli/registry-init.md
       - aam registry add: cli/registry-add.md
+      - aam login: cli/login.md
       - aam registry list: cli/registry-list.md
       - aam registry remove: cli/registry-remove.md
     - Configuration:
@@ -176,8 +179,6 @@ nav:
       - aam doctor: cli/doctor.md
       - aam convert: cli/convert.md
     - Global Options: cli/global-options.md
-  - MCP Interface:
-    - mcp/index.md
   - Configuration:
     - configuration/index.md
     - Global Config: configuration/global.md

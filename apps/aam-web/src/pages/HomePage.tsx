@@ -35,9 +35,9 @@ function HomePage() {
         <div className="container mx-auto px-4">
           <h2 className="text-3xl font-bold text-center mb-4">Quick Start</h2>
           <p className="text-center text-slate-500 mb-12 max-w-2xl mx-auto">
-            Use AAM from the terminal or let your AI agent manage packages through the built-in MCP server.
+            Use AAM from the terminal to find, install and update skills, agents and prompts.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-5xl mx-auto">
+          <div className="grid grid-cols-1 gap-6 max-w-3xl mx-auto">
             {/* CLI Column */}
             <div>
               <div className="flex items-center gap-2 mb-3">
@@ -56,25 +56,6 @@ function HomePage() {
 
                 <div className="text-slate-400 mb-2"># 3. Install the skill you need</div>
                 <div className="text-green-400">$ aam install spreadsheet</div>
-              </div>
-            </div>
-            {/* MCP Column */}
-            <div>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-violet-100 text-violet-600 font-bold text-sm">
-                  AI
-                </span>
-                <span className="font-semibold text-slate-800">MCP Server</span>
-                <span className="text-slate-400 text-sm">— built into the CLI</span>
-              </div>
-              <div className="bg-slate-900 rounded-lg p-6 text-white font-mono h-full">
-                <div className="text-slate-400 mb-2"># Start the MCP server for your IDE</div>
-                <div className="text-violet-400 mb-4">$ aam mcp serve</div>
-
-                <div className="text-slate-400 mb-2"># Then ask your AI agent:</div>
-                <div className="text-slate-300 italic">"Add the https://github.com/openai/skills source,</div>
-                <div className="text-slate-300 italic">&nbsp;show me what's available,</div>
-                <div className="text-slate-300 italic">&nbsp;and install the spreadsheet skill"</div>
               </div>
             </div>
           </div>

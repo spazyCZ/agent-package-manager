@@ -30,8 +30,8 @@ from rich.panel import Panel
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
+from aam_cli.core.platforms import PlatformParam
 from aam_cli.detection.scanner import (
-    KNOWN_PLATFORMS,
     DetectedArtifact,
     scan_project,
 )
@@ -60,7 +60,7 @@ TYPE_ORDER: list[str] = ["skill", "agent", "prompt", "instruction"]
 PLATFORM_COLORS: dict[str, str] = {
     "cursor": "bright_blue",
     "copilot": "bright_green",
-    "claude": "bright_yellow",
+    "claude-code": "bright_yellow",
     "codex": "bright_magenta",
 }
 
@@ -775,7 +775,7 @@ def _create_from_source(
     "-p",
     "platforms",
     multiple=True,
-    type=click.Choice(sorted(KNOWN_PLATFORMS), case_sensitive=False),
+    type=PlatformParam(),
     help="Filter to artifacts from a specific platform (cursor, copilot, claude, codex)",
 )
 @click.option(

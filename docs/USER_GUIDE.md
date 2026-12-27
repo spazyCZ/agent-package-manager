@@ -20,7 +20,6 @@ This guide walks you through creating, publishing, and installing AAM packages w
 9. [Governance & Policy Gates](#9-governance--policy-gates)
 10. [Quality: Tests & Evals](#10-quality-tests--evals)
 11. [Portable Bundles](#11-portable-bundles)
-12. [MCP Server Integration](#12-mcp-server-integration)
 13. [Environment Diagnostics (aam doctor)](#13-environment-diagnostics-aam-doctor)
 14. [Cross-Platform Conversion (aam convert)](#14-cross-platform-conversion-aam-convert)
 
@@ -85,7 +84,7 @@ Get up and running in under 5 minutes — **no server, no Docker, no database re
 
 ```bash
 # Install AAM
-pip install aam
+pip install "git+https://github.com/spazyCZ/agent-package-manager.git#subdirectory=apps/aam-cli"
 
 # Verify installation
 aam --version
@@ -3195,7 +3194,6 @@ The recipient just runs `aam install ./path-to-bundle.aam` and they're ready to 
 | Create local registry | `aam registry init <path>` |
 | Manage dist-tags | `aam dist-tag add/rm/ls` |
 | **Utilities** | |
-| Start MCP server | `aam mcp serve [--transport] [--allow-write]` |
 | Run diagnostics | `aam doctor` |
 | Run tests | `aam test` |
 | Run evals | `aam eval [--publish]` |
@@ -3323,203 +3321,6 @@ aam source update --all
 ```
 
 If you previously removed a default source, `aam source enable-defaults` re-enables it by clearing it from the `removed_defaults` list. Sources that are already configured are skipped.
-
----
-
-## 13. MCP Server Integration
-
-The AAM MCP (Model Context Protocol) server allows AI agents inside IDEs to manage packages programmatically. Instead of running CLI commands manually, your IDE agent can search registries, install packages, validate manifests, manage remote sources, and verify package integrity through MCP tools.
-
-### 13.1 What is the MCP Server?
-
-The MCP server exposes AAM's capabilities as structured tools and resources that IDE agents (Cursor, VS Code, Claude Desktop, Windsurf) can invoke over a standard protocol. This means your AI assistant can:
-
-- Search for and discover packages across registries
-- Install, uninstall, and manage packages
-- Validate package manifests
-- Discover artifacts from remote git sources
-- Verify package integrity and view file differences
-- Read project context (installed packages, configuration, sources)
-- Diagnose environment issues
-- **Recommend skills** based on repository analysis (frontend, backend, LLM usage)
-
-### 13.2 Starting the Server
-
-```bash
-# Start with stdio transport (default, for IDE integration)
-aam mcp serve
-
-# Start with HTTP transport on a custom port
-aam mcp serve --transport http --port 9000
-
-# Enable write tools for full package management
-aam mcp serve --allow-write
-
-# Log to a file at DEBUG level
-aam mcp serve --log-file /tmp/aam-mcp.log --log-level DEBUG
-```
-
-**Options:**
-
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--transport` | `stdio` | Transport protocol: `stdio` or `http` |
-| `--port` | `8000` | HTTP port (only used with `--transport http`) |
-| `--allow-write` | `false` | Enable mutating tools (install, publish, etc.) |
-| `--log-file` | `None` | Redirect logs to a file (recommended for stdio) |
-| `--log-level` | `INFO` | Log level: DEBUG, INFO, WARNING, ERROR |
-
-> **Safety Model:** By default, only read-only tools are exposed (17 tools including source scanning, verify, diff, and skill recommendation). Write tools (install, uninstall, publish, config set, registry add, source add/remove/update) require the `--allow-write` flag. This prevents accidental modifications by AI agents.
-
-### 13.3 IDE Configuration
-
-#### Cursor
-
-Add to `.cursor/mcp.json` in your project root:
-
-```json
-{
-  "mcpServers": {
-    "aam": {
-      "command": "aam",
-      "args": ["mcp", "serve", "--allow-write"],
-      "env": {}
-    }
-  }
-}
-```
-
-#### VS Code
-
-Add to `.vscode/settings.json`:
-
-```json
-{
-  "mcp.servers": {
-    "aam": {
-      "command": "aam",
-      "args": ["mcp", "serve", "--allow-write"]
-    }
-  }
-}
-```
-
-#### Claude Desktop
-
-Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS):
-
-```json
-{
-  "mcpServers": {
-    "aam": {
-      "command": "aam",
-      "args": ["mcp", "serve", "--allow-write"]
-    }
-  }
-}
-```
-
-### 13.4 Available Tools
-
-**Read-only tools** (always available, 17 tools):
-
-| Tool | Description |
-|------|-------------|
-| `aam_search` | Search registries for packages by query |
-| `aam_list` | List all installed packages |
-| `aam_info` | Show detailed metadata for an installed package |
-| `aam_validate` | Validate a package manifest and artifacts |
-| `aam_config_get` | Get configuration value(s) |
-| `aam_registry_list` | List configured registries |
-| `aam_doctor` | Run environment diagnostics |
-| `aam_source_list` | List all configured remote git sources |
-| `aam_source_scan` | Scan a source for artifacts (with optional type filter) |
-| `aam_source_candidates` | List unpackaged artifact candidates across sources |
-| `aam_source_diff` | Preview upstream changes for a source (dry-run update) |
-| `aam_verify` | Verify integrity of installed package files |
-| `aam_diff` | Show unified diff of modified files in installed packages |
-| `aam_outdated` | Check for outdated source-installed packages |
-| `aam_available` | List all available artifacts from configured sources |
-| `aam_recommend_skills` | Recommend skills based on repository analysis |
-| `aam_init_info` | Get client initialization status and detected platform |
-
-**Write tools** (require `--allow-write`, 12 tools):
-
-| Tool | Description |
-|------|-------------|
-| `aam_install` | Install packages from registries or local sources |
-| `aam_uninstall` | Remove an installed package |
-| `aam_publish` | Publish a package to a registry |
-| `aam_create_package` | Create a package from a project or remote source (`from_source` parameter) |
-| `aam_config_set` | Set a configuration value |
-| `aam_registry_add` | Add a new registry source |
-| `aam_init_package` | Scaffold a brand-new package with directories and manifest |
-| `aam_source_add` | Add a remote git repository as an artifact source |
-| `aam_source_remove` | Remove a configured source (with optional cache purge) |
-| `aam_source_update` | Fetch upstream changes for one or all sources |
-| `aam_upgrade` | Upgrade outdated source-installed packages (supports `dry_run` and `force`) |
-| `aam_init` | Initialize the AAM client for a specific AI platform (`platform`, `skip_sources`) |
-
-**Skill recommendation (`aam_recommend_skills`):**
-
-When you ask "what skills should I use for this repo?" or "find skills for my React + Python LLM app," the agent can call `aam_recommend_skills(path=None, limit=15)`. The tool analyzes the project (package.json, pyproject.toml, structure) to detect frontend (React, Vue), backend (Python, FastAPI), LLM usage, and docs, then returns ranked skill recommendations from configured sources with rationale.
-
-**Source operation error codes:**
-
-| Error Code | Condition |
-|---|---|
-| `AAM_SOURCE_NOT_FOUND` | Named source not in config |
-| `AAM_SOURCE_ALREADY_EXISTS` | Duplicate source name on add |
-| `AAM_SOURCE_URL_INVALID` | URL failed validation |
-| `AAM_GIT_CLONE_FAILED` | Git clone failed after retries |
-| `AAM_PACKAGE_NOT_INSTALLED` | Package not found for verify/diff |
-
-### 13.5 Available Resources
-
-Resources provide passive data access — agents can read them without invoking tools.
-
-| Resource URI | Description |
-|-------------|-------------|
-| `aam://config` | Full merged AAM configuration |
-| `aam://packages/installed` | List of installed packages |
-| `aam://packages/{name}` | Detailed metadata for a specific package |
-| `aam://registries` | List of configured registries |
-| `aam://manifest` | Parsed `aam.yaml` from the current directory |
-| `aam://sources` | List of all configured remote git sources |
-| `aam://sources/{id}` | Source details with artifact list (use `--` for `/` in names) |
-| `aam://sources/{id}/candidates` | Unpackaged candidates from a source |
-| `aam://init_status` | Client initialization status and detected platform |
-
-### 13.6 Example Agent Conversations
-
-**Searching for packages:**
-> "Search for code review skills in the AAM registry."
-> → Agent calls `aam_search(query="code review", package_type="skill")`
-
-**Installing a package:**
-> "Install the asvc-auditor package."
-> → Agent calls `aam_install(packages=["asvc-auditor"])`
-
-**Discovering skills from a git source:**
-> "Add the openai/skills repository and show me what's available."
-> → Agent calls `aam_source_add(source="openai/skills")`, then `aam_source_scan(source_name="openai/skills")`
-
-**Checking package integrity:**
-> "Has anyone modified the installed code-review package?"
-> → Agent calls `aam_verify(package_name="code-review")`, then `aam_diff(package_name="code-review")` if changes found
-
-**Checking project health:**
-> "Run diagnostics on my AAM setup."
-> → Agent calls `aam_doctor()`
-
-### 13.7 Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| Server not starting | Check `aam mcp serve --help` for options. Ensure `fastmcp` is installed. |
-| Tools not showing in IDE | Verify the MCP config file path and `command` value. |
-| Write tools not available | Add `--allow-write` to the server args in your IDE config. |
-| No output in stdio mode | Logs go to stderr by default. Use `--log-file` to capture them. |
 
 ---
 

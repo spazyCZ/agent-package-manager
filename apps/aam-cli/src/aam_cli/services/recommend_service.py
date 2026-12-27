@@ -1,7 +1,7 @@
 """Recommend AAM skills based on repository analysis.
 
 Analyzes project structure and dependencies to suggest relevant skills
-from configured sources. Designed for use with MCP server and IDE agents.
+from configured sources. Designed for use from the CLI and IDE agents.
 """
 
 ################################################################################
@@ -192,7 +192,7 @@ def analyze_repository(path: Path | str | None = None) -> RepoContext:
     if (root / ".github" / "copilot").is_dir():
         ctx.platform = "copilot"
     if (root / "CLAUDE.md").is_file():
-        ctx.platform = "claude"
+        ctx.platform = "claude-code"
 
     # -----
     # General fallbacks

@@ -40,6 +40,11 @@ aam outdated
   1 outdated, 1 up to date, 1 from registry
 ```
 
+Packages installed from a registry are listed with the installed and the newest version
+(the registry's `latest` tag, yanked versions never count) and are marked `(modified)` when
+you changed one of their files. `--json` has a `registry` array with `installed`, `latest`,
+`outdated` and `has_local_modifications` for each.
+
 ### Example 2: JSON Output
 
 ```bash

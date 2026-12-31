@@ -90,7 +90,10 @@ class LockedPackage(BaseModel):
     """A single resolved package in the lock file."""
 
     version: str
-    source: str  # Registry name or "local"
+    source: str  # Registry name on the installing machine, or "local"
+    # URL of that registry: it identifies the source on every machine, while a
+    # name may lead elsewhere. None for non-registry installs and older records.
+    registry_url: str | None = None
     checksum: str  # "sha256:<hex>"
     dependencies: dict[str, str] = {}  # name -> resolved version
 

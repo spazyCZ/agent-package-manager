@@ -135,11 +135,11 @@ def resolve_dependencies(
                     "from a local directory or archive. Uninstall it first.",
                 )
             continue
-        if current is not None and (current.source_name or current.source != registry.name):
+        if current is not None and not _same_source(current, registry.name, router):
             raise DependencyConflictError(
                 "AAM_DEPENDENCY_CONFLICT",
                 f"{who} needs {name} from registry '{registry.name}', but it is installed "
-                f"from '{current.source_name or current.source}'. Uninstall it first.",
+                f"from '{_source_label(current)}'. Uninstall it first.",
             )
 
         if current is not None and _matches(current.version, constraint):
@@ -172,7 +172,26 @@ def _matches(version: str, constraint: str) -> bool:
 
 
 def _installed_locally(current: LockedPackage, registry_name: str) -> bool:
-    return current.source == "local" and registry_name != "local" and not current.source_name
+    return (
+        current.source == "local"
+        and current.registry_url is None
+        and registry_name != "local"
+        and not current.source_name
+    )
+
+
+def _same_source(current: LockedPackage, registry_name: str, router: RegistryRouter) -> bool:
+    """Whether an installed package came from the registry chosen now (by URL, not by name)."""
+    if current.source_name:
+        return False
+    source = router.locked_source(current)
+    return source is not None and source.name == registry_name
+
+
+def _source_label(current: LockedPackage) -> str:
+    if current.source_name:
+        return current.source_name
+    return f"{current.source} ({current.registry_url})" if current.registry_url else current.source
 
 
 def _check_compatible(

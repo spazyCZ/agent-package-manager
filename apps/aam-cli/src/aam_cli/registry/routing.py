@@ -19,6 +19,7 @@ request fails instead of trying a same-named package somewhere else.
 import logging
 
 from aam_cli.core.config import AamConfig, RegistrySource
+from aam_cli.core.workspace import LockedPackage
 from aam_cli.registry.base import Registry
 from aam_cli.registry.errors import RegistryError
 from aam_cli.registry.factory import create_registry
@@ -75,14 +76,18 @@ class RegistryRouter:
         by_name = self._config.get_registry_by_name(registry)
         if by_name is not None:
             return by_name
-        for source in self._config.registries:
-            if source.url.rstrip("/") == registry.rstrip("/"):
-                return source
+        by_url = self._config.get_registry_by_url(registry) if "://" in registry else None
+        if by_url is not None:
+            return by_url
         raise RegistryError(
             "AAM_REGISTRY_NOT_FOUND",
             f"'{name}' must come from registry '{registry}', which is not configured. "
             "Add it with 'aam registry add'.",
         )
+
+    def locked_source(self, record: LockedPackage) -> RegistrySource | None:
+        """The configured registry an installed package came from, if there is one."""
+        return self._config.get_locked_registry(record.source, record.registry_url)
 
     def client_for(self, name: str, registry: str | None = None) -> Registry:
         """Registry client for *name*; see :meth:`source_for`."""

@@ -56,7 +56,8 @@ Lock files are automatically created or updated by:
 | Field | Type | Description |
 |-------|------|-------------|
 | `version` | string | Exact resolved version |
-| `source` | string | Registry name or "local" |
+| `source` | string | Registry name on the machine that installed the package, or "local" |
+| `registry_url` | string | URL of that registry. It identifies the source, because a name can lead to another registry on another machine. Missing for local and git installs and in older lock files |
 | `checksum` | string | SHA-256 checksum (format: `sha256:<hex>`) |
 | `dependencies` | dict[string, string] | Resolved dependency versions |
 
@@ -72,6 +73,7 @@ packages:
   "@myorg/asvc-auditor":
     version: "2.1.0"
     source: "aam-central"
+    registry_url: "https://registry.aam.dev"
     checksum: "sha256:a1b2c3d4e5f6789012345678901234567890abcdef1234567890abcdef123456"
     dependencies:
       "@myorg/base-auditor": "3.0.2"
@@ -81,6 +83,7 @@ packages:
   "@myorg/base-auditor":
     version: "3.0.2"
     source: "aam-central"
+    registry_url: "https://registry.aam.dev"
     checksum: "sha256:1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
     dependencies:
       "common-prompts": "1.5.3"
@@ -88,12 +91,14 @@ packages:
   "@tools/report-generator":
     version: "2.1.5"
     source: "company-registry"
+    registry_url: "https://packages.company.com"
     checksum: "sha256:fedcba0987654321fedcba0987654321fedcba0987654321fedcba0987654321"
     dependencies: {}
 
   "common-prompts":
     version: "1.5.3"
     source: "aam-central"
+    registry_url: "https://registry.aam.dev"
     checksum: "sha256:567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234"
     dependencies: {}
 ```
@@ -222,6 +227,7 @@ packages:
   "@myorg/base-auditor":
     version: "3.0.2"  # Latest 3.x version
     source: "aam-central"
+    registry_url: "https://registry.aam.dev"
     checksum: "sha256:..."
     dependencies:
       "common-prompts": "1.5.3"
@@ -229,6 +235,7 @@ packages:
   "common-prompts":
     version: "1.5.3"  # Latest version satisfying >=1.0.0
     source: "aam-central"
+    registry_url: "https://registry.aam.dev"
     checksum: "sha256:..."
     dependencies: {}
 ```

@@ -22,7 +22,7 @@ from typing import Any
 from packaging.version import InvalidVersion, Version
 
 from aam_cli.adapters.factory import create_adapter
-from aam_cli.core.config import AamConfig
+from aam_cli.core.config import AamConfig, canonical_registry_url
 from aam_cli.core.deploy import StagedEntry, current_sha256, stage_package
 from aam_cli.core.installer import install_packages
 from aam_cli.core.manifest import load_manifest
@@ -239,11 +239,28 @@ def registry_packages(
             continue
         if rec.source_name or rec.source_commit:
             continue
-        source = config.get_registry_by_name(rec.source)
+        source = config.get_locked_registry(rec.source, rec.registry_url)
         if source is None or source.type not in ("http", "local"):
             continue
         out.append((name, rec, create_registry(source)))
     return out
+
+
+def unreachable_registry_packages(
+    config: AamConfig, lock_packages: dict[str, LockedPackage], names: list[str] | None
+) -> list[tuple[str, LockedPackage, str]]:
+    """Packages whose recorded registry URL is not configured here, with the reason."""
+    return [
+        (
+            name, rec,
+            f"Installed from {rec.registry_url}, which is not configured. "
+            "Add it with 'aam registry add'.",
+        )
+        for name, rec in lock_packages.items()
+        if rec.registry_url
+        and (not names or name in names)
+        and config.get_locked_registry(rec.source, rec.registry_url) is None
+    ]
 
 
 def _harnesses(
@@ -290,6 +307,9 @@ def check_registry_outdated(
                 target.status in ("update", "major"), changed, note,
             )
         )
+    for name, rec, reason in unreachable_registry_packages(config, lock.packages, None):
+        changed = any(local_changes(project_dir, r.files) for r in rec.harnesses.values())
+        rows.append(OutdatedRow(name, rec.source, rec.version, None, False, changed, reason))
     return rows
 
 
@@ -369,6 +389,11 @@ def run_update(
                     status="skipped", reason="not processed: an earlier package needs recovery",
                 ))
             break
+    for name, rec, reason in unreachable_registry_packages(config, lock.packages, names):
+        reports.append(PackageReport(
+            name=name, registry=rec.source, installed=rec.version,
+            status="unavailable", reason=reason,
+        ))
     return reports
 
 
@@ -409,7 +434,7 @@ def _update_one(
         pkg
         for pkg in resolve_dependencies(
             [(name, f"=={target.version}")], RegistryRouter(config),
-            installed=lock.packages, root_registry=rec.source,
+            installed=lock.packages, root_registry=registry.name,
         )
         if pkg.name != name and not pkg.keep
     ]
@@ -486,7 +511,7 @@ def _update_one(
             pair.status = "partial" if res.skipped else "updated"
             pair.backup_dir = str(res.backup_dir) if res.backup_dir else None
             finalize_harness_record(
-                candidate, pair.harness, target.version, rec.source, res, rec.version
+                candidate, pair.harness, target.version, registry.name, res, rec.version
             )
 
         if applied:
@@ -496,6 +521,10 @@ def _update_one(
             ):
                 candidate.checksum = checksum or candidate.checksum
                 candidate.dependencies = dependencies
+                source = config.get_registry_by_name(registry.name)
+                if source is not None:
+                    candidate.source = source.name
+                    candidate.registry_url = canonical_registry_url(source.url)
             published = lock.model_copy(deep=True)
             published.packages[name] = candidate
             write_lock_file(published, project_dir)

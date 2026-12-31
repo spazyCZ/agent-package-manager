@@ -19,7 +19,7 @@ import shutil
 from pathlib import Path
 
 from aam_cli.adapters.base import PlatformAdapter
-from aam_cli.core.config import AamConfig
+from aam_cli.core.config import AamConfig, canonical_registry_url
 from aam_cli.core.deploy import (
     StagedEntry,
     deploy_package_files,
@@ -146,7 +146,10 @@ def _install_loop(
 ) -> None:
     """Apply each package to *lock* (a candidate copy) and the project; see :func:`install_packages`."""
     router = RegistryRouter(config)
-    sources = {name: rec.source for name, rec in lock.packages.items()}
+    sources: dict[str, str] = {}
+    for name, rec in lock.packages.items():
+        locked_source = router.locked_source(rec)
+        sources[name] = locked_source.name if locked_source is not None else rec.source
     sources.update({pkg.name: pkg.source for pkg in resolved_packages})
 
     for pkg in resolved_packages:
@@ -176,6 +179,7 @@ def _install_loop(
         scope, base_name = parse_package_name(pkg.name)
         check_package_paths(project_root, to_filesystem_name(scope, base_name), pkg.version)
         registry = _get_registry(pkg.source, config)
+        registry_url = _registry_url(pkg.source, config)
         archive_dest = packages_dir / ".downloads"
         archive_path = registry.download(pkg.name, pkg.version, archive_dest)
 
@@ -249,12 +253,14 @@ def _install_loop(
         partial = pair is not None and bool(pair.skipped)
         if previous is None:
             record = LockedPackage(
-                version=pkg.version, source=pkg.source, checksum=pkg.checksum, dependencies=deps
+                version=pkg.version, source=pkg.source, registry_url=registry_url,
+                checksum=pkg.checksum, dependencies=deps,
             )
         else:
             record = previous.model_copy(deep=True)
             if not partial:
                 record.version, record.source = pkg.version, pkg.source
+                record.registry_url = registry_url
                 record.checksum, record.dependencies = pkg.checksum, deps
         if harness is not None and pair is not None:
             finalize_harness_record(
@@ -300,6 +306,11 @@ def _check_dependency_sources(
                 f"{manifest.name} needs {dep} from registry '{expected}', "
                 f"but it was resolved from '{actual or 'nowhere'}'.",
             )
+
+
+def _registry_url(source_name: str, config: AamConfig) -> str | None:
+    source = config.get_registry_by_name(source_name)
+    return canonical_registry_url(source.url) if source is not None else None
 
 
 def _get_registry(source_name: str, config: AamConfig) -> Registry:

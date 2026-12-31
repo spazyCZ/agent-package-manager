@@ -9,7 +9,13 @@ import httpx
 import pytest
 from click.testing import CliRunner, Result
 
-from aam_cli.core.config import AamConfig, RegistrySource, load_config, save_global_config
+from aam_cli.core.config import (
+    AamConfig,
+    RegistrySource,
+    canonical_registry_url,
+    load_config,
+    save_global_config,
+)
 from aam_cli.core.manifest import load_manifest
 from aam_cli.core.version import find_best_match
 from aam_cli.core.workspace import LockedPackage, read_lock_file, write_lock_file
@@ -193,7 +199,7 @@ def test_dependency_installed_from_another_source_is_refused(
     corp.add("lib", "1.0.0")
     corp.add("app", "1.0.0", dependencies={"lib": "*"})
     aam("install", "lib", "--registry", "public")
-    assert "installed from 'public'" in flat(aam("install", "app", ok=False))
+    assert "installed from 'public (https://public.example.com)'" in flat(aam("install", "app", ok=False))
     assert packages(project) == {"lib": ("1.0.0", "public")}
 
 
@@ -217,7 +223,7 @@ def test_explicit_dependency_registry_is_enforced(
     assert "from registry 'public'" in flat(aam("install", "app", ok=False))
     assert packages(project) == {}
     aam("install", "lib", "--registry", "public")
-    assert "installed from 'public'" in flat(aam("install", "app", ok=False))
+    assert "installed from 'public (https://public.example.com)'" in flat(aam("install", "app", ok=False))
 
 
 def test_local_registry_resolves_dependencies_with_explicit_registry(
@@ -284,6 +290,88 @@ def test_update_is_held_by_a_dependent(aam: Run, corp: StubRegistry, project: Pa
     [report] = run_update(project, load_config(project), ["lib"])
     assert report.status == "held" and "app needs" in report.reason
     assert packages(project)["lib"][0] == "1.0.0"
+
+
+# -- registry URL in the lock file -----------------------------------------------
+
+
+def point(name: str, url: str) -> None:
+    """Make the configured registry *name* lead to *url*."""
+    config = load_config()
+    source = config.get_registry_by_name(name)
+    assert source is not None
+    source.url = url
+    save_global_config(config)
+
+
+def test_lock_records_the_registry_url(aam: Run, corp: StubRegistry, project: Path) -> None:
+    corp.add("app", "1.0.0", dependencies={"lib": "*"})
+    corp.add("lib", "1.0.0")
+    aam("install", "app")
+    lock = read_lock_file(project)
+    assert {p.registry_url for p in lock.packages.values()} == {"https://corp.example.com"}
+    assert "https://corp.example.com" in aam("info", "app").output
+
+
+def test_same_registry_name_with_another_url_is_another_source(
+    aam: Run, corp: StubRegistry, public: StubRegistry, project: Path
+) -> None:
+    corp.add("lib", "1.0.0")
+    aam("install", "lib")
+    aam("registry", "remove", "public")
+    point("corp", "https://public.example.com")
+    public.add("lib", "1.5.0")
+    public.add("app", "1.0.0", dependencies={"lib": "*"})
+    assert "installed from 'corp (https://corp.example.com)'" in flat(aam("install", "app", ok=False))
+    assert "https://corp.example.com, which is not configured" in flat(aam("update"))
+    assert "corp.example.com" in json.dumps(json.loads(aam("outdated", "--json").output))
+    assert packages(project) == {"lib": ("1.0.0", "corp")}
+
+
+def test_same_url_under_another_name_is_the_same_source(
+    aam: Run, corp: StubRegistry, project: Path
+) -> None:
+    corp.add("lib", "1.0.0")
+    aam("install", "lib")
+    config = load_config()
+    config.registries[0].name = "renamed"
+    save_global_config(config)
+    corp.add("lib", "1.1.0")
+    corp.add("app", "1.0.0", dependencies={"lib": "^1.0.0"})
+    aam("install", "app")
+    assert packages(project)["lib"] == ("1.0.0", "corp")
+    aam("update")
+    assert packages(project)["lib"] == ("1.1.0", "renamed")
+
+
+def test_lock_without_url_still_works_and_update_adds_it(
+    aam: Run, corp: StubRegistry, project: Path
+) -> None:
+    corp.add("lib", "1.0.0")
+    aam("install", "lib")
+    path = project / ".aam/aam-lock.yaml"
+    old = [line for line in path.read_text().splitlines() if "registry_url" not in line]
+    path.write_text("\n".join(old) + "\n")
+    assert read_lock_file(project).packages["lib"].registry_url is None
+    corp.add("lib", "1.1.0")
+    aam("update")
+    record = read_lock_file(project).packages["lib"]
+    assert (record.version, record.registry_url) == ("1.1.0", "https://corp.example.com")
+
+
+def test_file_registry_may_live_elsewhere_on_another_machine() -> None:
+    config = AamConfig(registries=[RegistrySource(name="files", url="file:///mnt/b", type="local")])
+    found = config.get_locked_registry("files", "file:///mnt/a")
+    assert found is not None and found.name == "files"
+
+
+@pytest.mark.parametrize(("url", "canonical"), [
+    ("https://User:secret@Registry.Example.com:443/?token=x#y", "https://registry.example.com"),
+    ("http://127.0.0.1:8100/base/", "http://127.0.0.1:8100/base"),
+    ("file:///home/me/Reg", "file:///home/me/Reg"),
+])
+def test_recorded_url_has_no_credentials(url: str, canonical: str) -> None:
+    assert canonical_registry_url(url) == canonical
 
 
 # -- package.agent.json -----------------------------------------------------------

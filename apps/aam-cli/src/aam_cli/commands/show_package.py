@@ -359,6 +359,8 @@ def _show_installed_package(
             console.print(f"  [bold]Commit:[/bold] {locked.source_commit[:12]}")
     else:
         console.print(f"\n  [bold]Source:[/bold] {locked.source}")
+        if locked.registry_url:
+            console.print(f"  [bold]Registry:[/bold] {locked.registry_url}")
     if locked.checksum:
         console.print(f"  [bold]Checksum:[/bold] {locked.checksum}")
 

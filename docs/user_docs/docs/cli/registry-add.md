@@ -26,6 +26,7 @@ Registered registries are stored in the global configuration file.
 | Option | Short | Default | Description |
 |--------|-------|---------|-------------|
 | `--default` | | false | Set this registry as the default |
+| `--scope @SCOPE` | | none | Packages of this scope always come from this registry (repeatable) |
 | `--token-env NAME` | | none | HTTP registries: environment variable that holds the API token |
 | `--organization VALUE` | | none | HTTP registries: organization to select (sent in a header; omit it unless the registry asks for it) |
 | `--organization-header NAME` | | `X-Registry-Scope` | Header that carries the organization |
@@ -165,7 +166,7 @@ Names must be unique.
 The default registry is used for:
 
 - `aam pkg publish` (without `--registry` flag)
-- First source for `aam search` and `aam install`
+- `aam install` of packages whose scope is not mapped to another registry
 
 Set a default when adding:
 
@@ -194,7 +195,7 @@ aam registry add team file:///mnt/shared/packages
 aam registry add company https://packages.company.com --default
 ```
 
-`aam search` and `aam install` will query all registries.
+`aam search` queries all registries. `aam install` uses one registry per package.
 
 ### File URL Paths
 
@@ -279,8 +280,7 @@ aam registry add team file:///home/user/team-registry
 cd ~/team-registry && git pull
 ```
 
-### Priority Order
+### Which registry a package comes from
 
-When multiple registries are configured, AAM searches in config file order. The first match is used for installation.
-
-To change priority, edit `~/.aam/config.yaml` and reorder the `registries` list.
+`aam install` uses the registry given with `--registry`, else the one the package's scope is mapped to
+(`--scope`), else the default registry. It never falls back to another one.

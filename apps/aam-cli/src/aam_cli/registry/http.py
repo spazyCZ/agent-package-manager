@@ -30,7 +30,7 @@ from urllib.parse import parse_qsl, quote, unquote, urljoin, urlsplit
 import httpx
 
 from aam_cli import __version__
-from aam_cli.registry.base import PackageIndexEntry, PackageMetadata, VersionInfo
+from aam_cli.registry.base import PackageIndexEntry, PackageMetadata, PublishReceipt, VersionInfo
 from aam_cli.registry.errors import (
     ChecksumMismatchError,
     PackageNotFoundError,
@@ -66,6 +66,7 @@ MAX_ARCHIVE_BYTES = 50_000_000  # contract limit
 MAX_REDIRECTS = 5
 MAX_SEARCH_PAGES = 10
 PAGE_SIZE = 100
+PUBLISH_TIMEOUT = 300.0  # seconds; the registry checks the archive before it answers
 
 ################################################################################
 #                                                                              #
@@ -352,6 +353,24 @@ class HttpRegistry:
             raise RegistryError("AAM_REGISTRY_ERROR", "Unexpected version metadata")
         return body
 
+    def get_version(self, name: str, version: str) -> VersionInfo:
+        """Metadata of one version, including its checksum and dependencies."""
+        body = self.get_version_info(name, version)
+        digest = (body.get("checksum") or {}).get("sha256", "")
+        dependencies = body.get("dependencies") or {}
+        if not isinstance(dependencies, dict) or not all(
+            isinstance(v, str) for v in dependencies.values()
+        ):
+            raise RegistryError("AAM_REGISTRY_ERROR", "Unexpected dependencies in version metadata")
+        return VersionInfo(
+            version=body.get("version") or version,
+            published=body.get("published_at") or "",
+            checksum=f"sha256:{digest}" if digest else "",
+            size=body.get("archive_size") or 0,
+            dependencies=dependencies,
+            yanked=bool(body.get("yanked", False)),
+        )
+
     def get_version_checksum(self, name: str, version: str) -> str:
         """Checksum of a version as ``sha256:<hex>`` (from the metadata)."""
         digest = (self.get_version_info(name, version).get("checksum") or {}).get("sha256", "")
@@ -424,11 +443,77 @@ class HttpRegistry:
         logger.info(f"Downloaded and verified: {name}@{version}")
         return final
 
-    def publish(self, archive_path: Path) -> None:
-        """Publishing to an HTTP registry is not supported by this client yet."""
-        raise RegistryError(
-            "AAM_NOT_SUPPORTED", "Publishing to an HTTP registry is not supported yet."
-        )
+    def publish(self, archive_path: Path) -> PublishReceipt:
+        """Upload an archive (``POST /api/v1/packages``).
+
+        The registry reads name and version from the archive. The upload is never
+        repeated or redirected: a published version is immutable.
+
+        Raises:
+            RegistryError: If the upload is refused or the answer does not
+                confirm the bytes that were sent.
+        """
+        size = archive_path.stat().st_size
+        if size > MAX_ARCHIVE_BYTES:
+            raise RegistryError(
+                "AAM_ARCHIVE_TOO_LARGE",
+                f"{archive_path.name} has {size} bytes; the registry accepts {MAX_ARCHIVE_BYTES}.",
+            )
+        if not self._token:
+            raise RegistryError(
+                "AAM_AUTH_REQUIRED",
+                f"Publishing to '{self.name}' requires a token: set token_env or run 'aam login'.",
+            )
+        data = archive_path.read_bytes()
+        expected = hashlib.sha256(data).hexdigest()
+        url = f"{self.url}{API_PREFIX}/packages"
+        try:
+            response = self._client.post(
+                url,
+                files={"archive": (archive_path.name, data, "application/gzip")},
+                headers=self._headers_for(url),
+                timeout=PUBLISH_TIMEOUT,
+            )
+        except httpx.HTTPError as exc:
+            raise RegistryError(
+                "AAM_REGISTRY_UNREACHABLE",
+                f"No answer from registry {self.url} ({type(exc).__name__}). The version may or "
+                "may not have been published; check it before you try again.",
+            ) from None
+        if response.is_redirect:
+            raise RegistryError(
+                "AAM_UNSAFE_REDIRECT",
+                "The registry redirected the upload; not followed. Check the registry URL.",
+            )
+        self._raise_for_status(response)
+
+        try:
+            body = response.json()
+            receipt = PublishReceipt(
+                name=body["name"], version=body["version"],
+                checksum=f"sha256:{body['checksum']['sha256']}".lower(),
+            )
+        except (ValueError, KeyError, TypeError):
+            raise RegistryError(
+                "AAM_REGISTRY_ERROR", "The registry did not confirm the publish as expected"
+            ) from None
+        if receipt.checksum != f"sha256:{expected}":
+            raise ChecksumMismatchError(
+                f"The registry stored {receipt.name}@{receipt.version} with another checksum "
+                "than the uploaded archive."
+            )
+        receipt.listed = self._is_listed(receipt.name, receipt.version)
+        logger.info(f"Published {receipt.name}@{receipt.version} to registry '{self.name}'")
+        return receipt
+
+    def _is_listed(self, name: str, version: str) -> bool | None:
+        """Whether a new version is already visible (a registry may review it first)."""
+        try:
+            return version in self.get_versions(name)
+        except PackageNotFoundError:
+            return False
+        except RegistryError:
+            return None  # e.g. the token may publish but not read
 
     def close(self) -> None:
         """Close the underlying connection pool."""

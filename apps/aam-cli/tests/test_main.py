@@ -136,7 +136,7 @@ class TestValidateCommand:
         with self.runner.isolated_filesystem():
             result = self.runner.invoke(cli, ["validate"])
             assert result.exit_code != 0
-            assert "No aam.yaml found" in result.output
+            assert "No package.agent.json or aam.yaml found" in result.output
 
     def test_unit_validate_valid_package(self) -> None:
         """Test validate succeeds on a valid aam.yaml with existing artifacts."""

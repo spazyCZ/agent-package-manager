@@ -1,6 +1,6 @@
 """Validate command for AAM CLI.
 
-Validates a package's ``aam.yaml`` manifest against the Pydantic schema
+Validates a package's manifest against the Pydantic schema
 and checks that all referenced artifact paths exist on disk.
 """
 
@@ -17,7 +17,7 @@ import click
 from pydantic import ValidationError
 from rich.console import Console
 
-from aam_cli.core.manifest import load_manifest
+from aam_cli.core.manifest import find_manifest, load_manifest
 
 ################################################################################
 #                                                                              #
@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 def validate(ctx: click.Context, path: str) -> None:
     """Validate the package manifest and artifacts.
 
-    Checks that ``aam.yaml`` is syntactically correct, all required fields
+    Checks that the manifest is syntactically correct, all required fields
     are present, and all artifact paths exist.
 
     Examples::
@@ -51,11 +51,11 @@ def validate(ctx: click.Context, path: str) -> None:
     """
     console: Console = ctx.obj["console"]
     pkg_path = Path(path).resolve()
-    manifest_file = pkg_path / "aam.yaml" if pkg_path.is_dir() else pkg_path
+    manifest_file = find_manifest(pkg_path) if pkg_path.is_dir() else pkg_path
 
-    if not manifest_file.exists():
+    if manifest_file is None or not manifest_file.exists():
         console.print(
-            "[red]Error:[/red] No aam.yaml found. Run 'aam create-package' or 'aam init' first."
+            "[red]Error:[/red] No package.agent.json or aam.yaml found. Run 'aam create-package' or 'aam init' first."
         )
         ctx.exit(1)
         return
@@ -85,7 +85,7 @@ def validate(ctx: click.Context, path: str) -> None:
         ctx.exit(1)
         return
     except Exception as exc:
-        console.print(f"[red]Error:[/red] Failed to parse aam.yaml: {exc}")
+        console.print(f"[red]Error:[/red] Failed to parse {manifest_file.name}: {exc}")
         ctx.exit(1)
         return
 
@@ -100,6 +100,8 @@ def validate(ctx: click.Context, path: str) -> None:
 
     if manifest.description:
         console.print("  [green]✓[/green] description: present")
+    elif manifest_file.name != "aam.yaml":
+        console.print("  [dim]  ⚠ description: empty (recommended)[/dim]")
     else:
         errors.append("description: empty")
         console.print("  [red]✗[/red] description: empty")
@@ -125,6 +127,9 @@ def validate(ctx: click.Context, path: str) -> None:
             errors.append(f"{ref.path}: file not found")
             console.print(f"  [red]✗[/red] {label}")
             console.print(f"    [red]✗[/red] {ref.path}: file not found")
+
+    for kind, level in manifest.undeployed_components.items():
+        console.print(f"  [yellow]⚠[/yellow] {kind}: AAM cannot deploy this component type ({level})")
 
     # -----
     # Step 4: Validate dependencies

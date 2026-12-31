@@ -16,8 +16,10 @@ Decision reference: plan.md Key Decision 6.
 ################################################################################
 
 import logging
+import re
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, SecretStr, field_validator
 
@@ -44,6 +46,22 @@ logger = logging.getLogger(__name__)
 ################################################################################
 
 
+def canonical_registry_url(url: str) -> str:
+    """The form of a registry URL that is recorded and compared.
+
+    Credentials, query and fragment are dropped, so none of them can reach a
+    lock file; scheme and host are lower case, a default port and a trailing
+    slash are removed.
+    """
+    parts = urlsplit(url)
+    scheme, host = parts.scheme.lower(), (parts.hostname or "").lower()
+    if ":" in host:
+        host = f"[{host}]"
+    if parts.port and parts.port != {"https": 443, "http": 80}.get(scheme):
+        host = f"{host}:{parts.port}"
+    return f"{scheme}://{host}{parts.path.rstrip('/')}"
+
+
 class RegistrySource(BaseModel):
     """A configured registry source.
 
@@ -59,6 +77,18 @@ class RegistrySource(BaseModel):
     url: str  # file:///path or https://...
     type: str = "local"  # local, git, http
     default: bool = False
+    scopes: list[str] = []  # Package scopes that come from this registry, e.g. ["@acme"]
+
+    @field_validator("scopes")
+    @classmethod
+    def _canonical_scopes(cls, v: list[str]) -> list[str]:
+        from aam_cli.utils.naming import SCOPE_REGEX
+
+        scopes = [f"@{s.removeprefix('@')}" for s in v]
+        for scope in scopes:
+            if not re.match(SCOPE_REGEX, scope[1:]):
+                raise ValueError(f"Invalid scope '{scope}'")
+        return list(dict.fromkeys(scopes))
 
     # -----
     # HTTP registry settings (all optional; 0.1.0 files load unchanged)
@@ -124,6 +154,18 @@ class AamConfig(BaseModel):
     author: AuthorConfig = AuthorConfig()
     publish: PublishConfig = PublishConfig()
 
+    @field_validator("registries")
+    @classmethod
+    def _one_registry_per_scope(cls, v: list[RegistrySource]) -> list[RegistrySource]:
+        owner: dict[str, str] = {}
+        for source in v:
+            for scope in source.scopes:
+                if owner.setdefault(scope, source.name) != source.name:
+                    raise ValueError(
+                        f"Scope {scope} is mapped to both '{owner[scope]}' and '{source.name}'"
+                    )
+        return v
+
     @field_validator("default_platform")
     @classmethod
     def _canonical_default_platform(cls, v: str) -> str:
@@ -173,6 +215,30 @@ class AamConfig(BaseModel):
             if reg.name == name:
                 return reg
         return None
+
+    def get_registry_by_url(self, url: str) -> RegistrySource | None:
+        """Find a registry by its URL."""
+        wanted = canonical_registry_url(url)
+        for reg in self.registries:
+            if canonical_registry_url(reg.url) == wanted:
+                return reg
+        return None
+
+    def get_locked_registry(self, name: str, url: str | None) -> RegistrySource | None:
+        """The configured registry that a lock file record refers to.
+
+        The recorded URL decides. The name decides only for older records without
+        a URL and for file registries, whose path may differ between machines.
+        """
+        named = self.get_registry_by_name(name)
+        if url is None:
+            return named
+        if named is not None and (
+            canonical_registry_url(named.url) == canonical_registry_url(url)
+            or (named.type == "local" and url.startswith("file://"))
+        ):
+            return named
+        return self.get_registry_by_url(url)
 
 
 ################################################################################

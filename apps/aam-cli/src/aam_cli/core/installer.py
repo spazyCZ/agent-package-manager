@@ -19,13 +19,13 @@ import shutil
 from pathlib import Path
 
 from aam_cli.adapters.base import PlatformAdapter
-from aam_cli.core.config import AamConfig
+from aam_cli.core.config import AamConfig, canonical_registry_url
 from aam_cli.core.deploy import (
     StagedEntry,
     deploy_package_files,
     stage_package,
 )
-from aam_cli.core.manifest import load_manifest
+from aam_cli.core.manifest import PackageManifest, find_manifest, load_manifest
 from aam_cli.core.resolver import ResolvedPackage
 from aam_cli.core.safepath import check_package_paths
 from aam_cli.core.transaction import Transaction, check_no_pending_recovery
@@ -47,8 +47,9 @@ from aam_cli.core.workspace import (
     write_lock_file,
 )
 from aam_cli.registry.base import Registry
-from aam_cli.registry.errors import ChecksumMismatchError
+from aam_cli.registry.errors import ChecksumMismatchError, RegistryError
 from aam_cli.registry.factory import create_registry
+from aam_cli.registry.routing import RegistryRouter
 from aam_cli.utils.checksum import verify_sha256
 from aam_cli.utils.naming import parse_package_name, to_filesystem_name
 
@@ -76,6 +77,7 @@ def install_packages(
     no_deploy: bool = False,
     force: bool = False,
     local_changes: Mode = "refuse",
+    keep_staging: bool = False,
 ) -> list[str]:
     """Install resolved packages: download, verify, extract, deploy.
 
@@ -86,6 +88,7 @@ def install_packages(
         project_dir: Project root directory.
         no_deploy: If True, skip platform deployment.
         force: If True, reinstall even if already installed.
+        keep_staging: Leave the staging folder in place (the caller still uses it).
         local_changes: What to do with files the user changed (``refuse``,
             ``skip`` or ``force``; ``force`` saves them under ``.aam/backups/``).
 
@@ -124,7 +127,7 @@ def install_packages(
             raise
         raise failure from exc
     finally:
-        _cleanup(packages_dir, keep_staging=tx.incomplete)
+        _cleanup(packages_dir, keep_staging=keep_staging or tx.incomplete)
     return installed_names
 
 
@@ -142,13 +145,21 @@ def _install_loop(
     tx: Transaction,
 ) -> None:
     """Apply each package to *lock* (a candidate copy) and the project; see :func:`install_packages`."""
+    router = RegistryRouter(config)
+    sources: dict[str, str] = {}
+    for name, rec in lock.packages.items():
+        locked_source = router.locked_source(rec)
+        sources[name] = locked_source.name if locked_source is not None else rec.source
+    sources.update({pkg.name: pkg.source for pkg in resolved_packages})
+
     for pkg in resolved_packages:
         pkg_label = f"{pkg.name}@{pkg.version}"
+        reinstall = force and not pkg.keep  # --force is about the requested package
 
         # -----
         # Check if already installed (skip unless --force)
         # -----
-        if pkg.name in lock.packages and not force:
+        if pkg.name in lock.packages and not reinstall:
             existing = lock.packages[pkg.name]
             deploys_new_harness = (
                 adapter is not None
@@ -168,6 +179,7 @@ def _install_loop(
         scope, base_name = parse_package_name(pkg.name)
         check_package_paths(project_root, to_filesystem_name(scope, base_name), pkg.version)
         registry = _get_registry(pkg.source, config)
+        registry_url = _registry_url(pkg.source, config)
         archive_dest = packages_dir / ".downloads"
         archive_path = registry.download(pkg.name, pkg.version, archive_dest)
 
@@ -204,8 +216,10 @@ def _install_loop(
         # Step 4: Read what the record needs before anything is changed
         # -----
         deps: dict[str, str] = {}
-        if (staged_package / "aam.yaml").is_file():
-            deps = dict(load_manifest(staged_package).dependencies)
+        if find_manifest(staged_package) is not None:
+            manifest = load_manifest(staged_package)
+            deps = dict(manifest.dependencies)
+            _check_dependency_sources(manifest, router, sources)
 
         # -----
         # Step 5: Apply. Every step registers its undo; nothing is discarded
@@ -218,7 +232,7 @@ def _install_loop(
             if previous is not None and harness is not None and harness in previous.harnesses
             else None
         )
-        changes = classify(project_root, recorded, entries, restore=force) if harness is not None else []
+        changes = classify(project_root, recorded, entries, restore=reinstall) if harness is not None else []
         foreign = [c for c in changes if c.state == "untracked" and c.action == "change"]
         if previous is None and local_changes == "skip" and foreign:
             # A first install cannot be recorded as complete while skipping files: stop before any change.
@@ -239,12 +253,14 @@ def _install_loop(
         partial = pair is not None and bool(pair.skipped)
         if previous is None:
             record = LockedPackage(
-                version=pkg.version, source=pkg.source, checksum=pkg.checksum, dependencies=deps
+                version=pkg.version, source=pkg.source, registry_url=registry_url,
+                checksum=pkg.checksum, dependencies=deps,
             )
         else:
             record = previous.model_copy(deep=True)
             if not partial:
                 record.version, record.source = pkg.version, pkg.source
+                record.registry_url = registry_url
                 record.checksum, record.dependencies = pkg.checksum, deps
         if harness is not None and pair is not None:
             finalize_harness_record(
@@ -271,6 +287,30 @@ def _cleanup(packages_dir: Path, keep_staging: bool = False) -> None:
 # HELPER FUNCTIONS                                                             #
 #                                                                              #
 ################################################################################
+
+
+def _check_dependency_sources(
+    manifest: PackageManifest, router: RegistryRouter, sources: dict[str, str]
+) -> None:
+    """Stop if a dependency with an explicit registry was resolved from another one.
+
+    Registry metadata may list dependencies without their registry, so the
+    package's own manifest has the last word.
+    """
+    for dep, registry in manifest.dependency_registries.items():
+        expected = router.source_for(dep, registry).name
+        actual = sources.get(dep)
+        if actual != expected:
+            raise RegistryError(
+                "AAM_DEPENDENCY_SOURCE",
+                f"{manifest.name} needs {dep} from registry '{expected}', "
+                f"but it was resolved from '{actual or 'nowhere'}'.",
+            )
+
+
+def _registry_url(source_name: str, config: AamConfig) -> str | None:
+    source = config.get_registry_by_name(source_name)
+    return canonical_registry_url(source.url) if source is not None else None
 
 
 def _get_registry(source_name: str, config: AamConfig) -> Registry:

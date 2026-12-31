@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from aam_cli.core.manifest import load_manifest
+from aam_cli.core.manifest import find_manifest, load_manifest
 
 ################################################################################
 #                                                                              #
@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 def validate_package(path: Path) -> dict[str, Any]:
     """Validate a package manifest and its artifact paths.
 
-    Checks that ``aam.yaml`` is syntactically correct, all required
+    Checks that the manifest is syntactically correct, all required
     fields are present, and all referenced artifact paths exist on disk.
 
     Validation failures are reported in the returned ValidationReport
@@ -44,7 +44,7 @@ def validate_package(path: Path) -> dict[str, Any]:
     as exceptions.
 
     Args:
-        path: Path to the package directory containing ``aam.yaml``.
+        path: Path to the package directory containing the manifest.
 
     Returns:
         ValidationReport dict per data-model.md. Always returns a
@@ -53,19 +53,19 @@ def validate_package(path: Path) -> dict[str, Any]:
     logger.info(f"Validating package at: {path}")
 
     pkg_path = Path(path).resolve()
-    manifest_file = pkg_path / "aam.yaml" if pkg_path.is_dir() else pkg_path
+    manifest_file = find_manifest(pkg_path) if pkg_path.is_dir() else pkg_path
 
     # -----
     # Check manifest file exists
     # -----
-    if not manifest_file.exists():
-        logger.warning(f"No aam.yaml found at {pkg_path}")
+    if manifest_file is None or not manifest_file.exists():
+        logger.warning(f"No package.agent.json or aam.yaml found at {pkg_path}")
         return {
             "valid": False,
             "package_name": None,
             "package_version": None,
             "errors": [
-                "No aam.yaml found. Run 'aam create-package' or 'aam init' first."
+                "No package.agent.json or aam.yaml found. Run 'aam create-package' or 'aam init' first."
             ],
             "warnings": [],
             "artifact_count": 0,
@@ -102,7 +102,7 @@ def validate_package(path: Path) -> dict[str, Any]:
             "valid": False,
             "package_name": None,
             "package_version": None,
-            "errors": [f"Failed to parse aam.yaml: {exc}"],
+            "errors": [f"Failed to parse {manifest_file.name}: {exc}"],
             "warnings": [],
             "artifact_count": 0,
             "artifacts_valid": False,
@@ -112,7 +112,10 @@ def validate_package(path: Path) -> dict[str, Any]:
     # Step 2: Check optional fields
     # -----
     if not manifest.description:
-        errors.append("description: empty")
+        if manifest_file.name == "aam.yaml":
+            errors.append("description: empty")
+        else:
+            warnings.append("description: empty (recommended)")
 
     if not manifest.author:
         warnings.append("author: not set (optional)")
@@ -130,6 +133,9 @@ def validate_package(path: Path) -> dict[str, Any]:
         if not artifact_path.exists():
             artifacts_valid = False
             errors.append(f"{ref.path}: file not found")
+
+    for kind, level in manifest.undeployed_components.items():
+        warnings.append(f"{kind}: AAM cannot deploy this component type ({level})")
 
     # -----
     # Build report

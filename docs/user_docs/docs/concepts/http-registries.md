@@ -1,7 +1,7 @@
 # HTTP registries
 
 An HTTP registry is a server that speaks the open registry API (`/api/v1`). AAM can search it,
-install from it and update packages from it.
+install from it, update packages from it and publish to it.
 
 ## Add a registry
 
@@ -19,6 +19,28 @@ aam install @acme/review --platform claude-code
 
 A registry that allows anonymous reads needs no token. If it answers `401`, AAM says that the
 registry requires a token; `403` means the token is valid but not allowed to do that.
+
+## Publish
+
+```bash
+aam pkg pack
+aam pkg publish --registry corp
+```
+
+The token must be allowed to publish. AAM checks that the registry stored exactly the bytes it sent. A
+published version cannot be replaced; raise the version instead. If the registry checks or approves versions
+first, AAM says that the version is not visible yet.
+
+## Manifests
+
+AAM reads `package.agent.json` (UAAPS) and `aam.yaml`; when a package has both, `package.agent.json` is used.
+From `package.agent.json` AAM deploys skills and agents. Commands, rules, hooks and MCP servers are not deployed:
+a required one stops the install (hooks are required unless `componentRequirements` says otherwise), an
+optional one is reported and skipped.
+
+A dependency may name its registry: `{"version": "^2.0", "registry": "corp"}`. The value is the name or URL of a
+configured registry. The registry API lists dependencies without their registry, so AAM compares the choice with
+the package's own manifest and stops if they differ.
 
 ## Where the token comes from
 

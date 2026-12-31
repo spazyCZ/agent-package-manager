@@ -36,6 +36,7 @@ Use this command to add new packages to your project or reinstall existing packa
 
 | Option | Short | Default | Description |
 |--------|-------|---------|-------------|
+| `--registry NAME` | | see below | Install the package from this configured registry |
 | `--platform` | | config | Deploy to specific platform only |
 | `--no-deploy` | | false | Download only, skip deployment |
 | `--force` | `-f` | false | Reinstall even if already present. Files you edited are never overwritten silently (see below) |
@@ -43,6 +44,17 @@ Use this command to add new packages to your project or reinstall existing packa
 | `--overwrite-modified` | | false | With `--force`: save the files you edited under `.aam/backups/`, then overwrite them |
 | `--dry-run` | | false | Preview installation without changes |
 | `--global` | `-g` | false | Install to global `~/.aam/` directory |
+
+### Which registry is used
+
+A package comes from one registry: `--registry`, else the registry its scope is mapped to, else the default
+one. There is no fallback to another registry. See [Registries](../concepts/registries.md).
+
+### Dependencies
+
+Dependencies are installed with the package, or nothing is installed. A dependency that is already installed
+in a fitting version is kept (shown as `=`). The install stops when two packages need incompatible versions,
+or when a dependency is installed from a different registry than the one it must come from.
 
 ## Examples
 

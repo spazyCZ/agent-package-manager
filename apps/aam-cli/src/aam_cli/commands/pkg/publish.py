@@ -51,7 +51,8 @@ def pkg_publish(
 ) -> None:
     """Publish a packed archive to a registry.
 
-    Must be run from the package directory containing ``aam.yaml``.
+    Must be run from the package directory containing the manifest
+    (``package.agent.json`` or ``aam.yaml``).
 
     Examples::
 

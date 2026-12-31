@@ -196,6 +196,9 @@ class PackageManifest(BaseModel):
     keywords: list[str] = []
     artifacts: ArtifactsDeclaration
     dependencies: dict[str, str] = {}
+    # Set only when read from package.agent.json (see core/agent_manifest.py)
+    dependency_registries: dict[str, str] = {}  # dependency -> explicit registry
+    undeployed_components: dict[str, str] = {}  # component type -> required | optional
     platforms: dict[str, PlatformConfig] = {}
     quality: QualityConfig | None = None
 
@@ -341,11 +344,23 @@ class AgentDefinition(BaseModel):
 ################################################################################
 
 
+MANIFEST_NAMES = ("package.agent.json", "aam.yaml")  # in order of precedence
+
+
+def find_manifest(package_dir: Path) -> Path | None:
+    """Path of the package's manifest, or ``None``; ``package.agent.json`` wins."""
+    for name in MANIFEST_NAMES:
+        candidate = package_dir / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
 def load_manifest(path: Path) -> PackageManifest:
-    """Load and validate a ``PackageManifest`` from an ``aam.yaml`` file.
+    """Load and validate the manifest of a package.
 
     Args:
-        path: Path to the ``aam.yaml`` file or the directory containing it.
+        path: The package directory, or its ``package.agent.json`` or ``aam.yaml``.
 
     Returns:
         Validated :class:`PackageManifest` instance.
@@ -357,20 +372,23 @@ def load_manifest(path: Path) -> PackageManifest:
     logger.info(f"Loading package manifest: path='{path}'")
 
     # -----
-    # Resolve to aam.yaml if a directory was given
+    # Resolve to the manifest file if a directory was given
     # -----
-    manifest_path = path if path.name == "aam.yaml" else path / "aam.yaml"
+    manifest_path = path if path.name in MANIFEST_NAMES else find_manifest(path)
 
-    if not manifest_path.is_file():
+    if manifest_path is None or not manifest_path.is_file():
         raise FileNotFoundError(
-            f"No aam.yaml found at {manifest_path}. Run 'aam create-package' or 'aam init' first."
+            f"No package.agent.json or aam.yaml found at {path}. Run 'aam create-package' or 'aam init' first."
         )
 
     from aam_cli.utils.yaml_utils import load_yaml
 
-    data = load_yaml(manifest_path)
+    if manifest_path.name == "package.agent.json":
+        from aam_cli.core.agent_manifest import load_agent_manifest
 
-    manifest = PackageManifest(**data)
+        manifest: PackageManifest = load_agent_manifest(manifest_path)
+    else:
+        manifest = PackageManifest(**load_yaml(manifest_path))
     logger.info(
         f"Manifest loaded: name='{manifest.name}', "
         f"version='{manifest.version}', "

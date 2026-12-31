@@ -14,9 +14,9 @@ aam pkg publish [OPTIONS]
 
 ## Description
 
-Publish a packed `.aam` archive to a configured registry. Must be run from the package directory containing `aam.yaml`. The archive must exist (run `aam pkg pack` first).
+Publish a packed `.aam` archive to a configured registry. Must be run from the package directory containing `package.agent.json` or `aam.yaml`. The archive must exist (run `aam pkg pack` first).
 
-For local registries, copies the archive and updates metadata. For HTTP registries, uploads the archive and updates the package index.
+For local registries, copies the archive and updates metadata. For HTTP registries, uploads the archive with your token (see [HTTP registries](../concepts/http-registries.md)).
 
 ## Arguments
 
@@ -27,7 +27,7 @@ This command takes no arguments.
 | Option | Short | Default | Description |
 |--------|-------|---------|-------------|
 | `--registry` | | default | Target registry name |
-| `--tag` | | latest | Distribution tag for this version |
+| `--tag` | | latest | Distribution tag for this version (HTTP registries: only `latest`) |
 | `--dry-run` | | false | Preview without publishing |
 
 ## Examples
@@ -226,10 +226,10 @@ Error: Version 1.0.0 already exists. Increment version or use 'aam yank' first.
 
 **HTTP registry:**
 ```
-Error: Version 1.0.0 already published (422 Unprocessable Entity)
+Error: [AAM_VERSION_EXISTS] my-package@1.0.0 already exists
 ```
 
-**Solution:** Increment the version in `aam.yaml`:
+**Solution:** Increment the version in the manifest:
 
 ```yaml
 version: 1.0.1
@@ -270,7 +270,7 @@ For scoped packages:
 <scope>-<package-name>-<version>.aam
 ```
 
-If multiple archives exist, the first match is used.
+Only the archive of the version in the manifest is published; other archives are ignored.
 
 ### Tagging Workflow
 

@@ -28,13 +28,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from aam_cli.adapters.factory import create_adapter
-from aam_cli.core.manifest import load_manifest
+from aam_cli.core.manifest import PackageManifest, load_manifest
 from aam_cli.core.safepath import (  # noqa: F401  (re-exported)
     UnsafePathError,
     ensure_inside,
     validate_key,
     validate_section,
 )
+from aam_cli.registry.errors import RegistryError
 
 ################################################################################
 #                                                                              #
@@ -128,9 +129,28 @@ def current_sha256(project_dir: Path, key: str) -> str | None:
 ################################################################################
 
 
+class UnsupportedComponentError(RegistryError):
+    """The package requires a component type that AAM cannot deploy."""
+
+
+def check_components(manifest: PackageManifest) -> None:
+    """Stop on a required component type that AAM cannot deploy; warn about optional ones."""
+    label = f"{manifest.name}@{manifest.version}"
+    required = [k for k, level in manifest.undeployed_components.items() if level == "required"]
+    if required:
+        raise UnsupportedComponentError(
+            "AAM_CAPABILITY_REQUIRED",
+            f"{label} requires {', '.join(required)}, which this version of AAM cannot deploy. "
+            "Nothing was installed. Use --no-deploy to only download the package.",
+        )
+    for kind in manifest.undeployed_components:
+        logger.warning(f"{label} contains {kind}, which AAM does not deploy; they are ignored")
+
+
 def deploy_package_files(package_dir: Path, adapter: object) -> None:
     """Deploy every artifact of an extracted package through *adapter*."""
     manifest = load_manifest(package_dir)
+    check_components(manifest)
     config_dict: dict[str, str] = {}
     for artifact_type, ref in manifest.all_artifacts:
         artifact_path = package_dir / ref.path

@@ -15,8 +15,10 @@ from pathlib import Path
 from typing import Any
 
 import click
+from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from aam_cli.core.config import RegistrySource, load_config, save_global_config
 from aam_cli.registry.local import LocalRegistry
@@ -149,6 +151,12 @@ def registry_init(
     default=None,
     help="Header carrying the organization (default: X-Registry-Scope)",
 )
+@click.option(
+    "--scope",
+    "scopes",
+    multiple=True,
+    help="Package scope that always comes from this registry, e.g. @acme (repeatable)",
+)
 @click.pass_context
 def registry_add(
     ctx: click.Context,
@@ -158,6 +166,7 @@ def registry_add(
     token_env: str | None,
     organization: str | None,
     organization_header: str | None,
+    scopes: tuple[str, ...],
 ) -> None:
     """Register a new registry source.
 
@@ -166,6 +175,7 @@ def registry_add(
         aam registry add local file:///home/user/my-packages
         aam registry add local file:///home/user/packages --default
         aam registry add corp https://registry.example.com --token-env CORP_TOKEN
+        aam registry add corp https://registry.example.com --scope @acme
     """
     console: Console = ctx.obj["console"]
 
@@ -211,21 +221,28 @@ def registry_add(
     if organization_header:
         extra["organization_header"] = organization_header
 
-    config.registries.append(
-        RegistrySource(
+    try:
+        source = RegistrySource(
             name=name,
             url=url,
             type="local" if url.startswith("file://") else "http",
             default=default,
+            scopes=list(scopes),
             **extra,
         )
-    )
+        config.registries = [*config.registries, source]  # validates the scope mapping
+    except ValidationError as exc:
+        console.print("[red]Error:[/red]", Text(exc.errors()[0]["msg"]))
+        ctx.exit(1)
+        return
 
     save_global_config(config)
 
     console.print(f"[green]✓[/green] Added registry '{name}' ({url})")
     if default:
         console.print("  Set as default: yes")
+    if source.scopes:
+        console.print(f"  Scopes: {', '.join(source.scopes)}")
 
 
 ################################################################################
@@ -254,10 +271,15 @@ def registry_list(ctx: click.Context) -> None:
     table.add_column("URL", style="green")
     table.add_column("Type")
     table.add_column("Default", style="yellow")
+    if any(reg.scopes for reg in config.registries):
+        table.add_column("Scopes")
 
     for reg in config.registries:
         default_marker = "✓" if reg.default else ""
-        table.add_row(reg.name, reg.url, reg.type, default_marker)
+        cells = [reg.name, reg.url, reg.type, default_marker]
+        if len(table.columns) > len(cells):
+            cells.append(", ".join(reg.scopes))
+        table.add_row(*cells)
 
     console.print(table)
 

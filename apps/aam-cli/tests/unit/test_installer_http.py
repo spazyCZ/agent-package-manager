@@ -13,6 +13,7 @@ from aam_cli.core.resolver import resolve_dependencies
 from aam_cli.core.workspace import read_lock_file
 from aam_cli.registry.errors import ChecksumMismatchError
 from aam_cli.registry.http import HttpRegistry
+from aam_cli.registry.routing import RegistryRouter
 from tests.registry_stub import StubRegistry
 
 URL = "https://registry.example.com"
@@ -39,8 +40,7 @@ def wired(stub: StubRegistry, monkeypatch: pytest.MonkeyPatch) -> AamConfig:
 
 
 def run(config: AamConfig, project: Path, platform: str = "claude") -> list[str]:
-    registries = [HttpRegistry(r.name, r.url) for r in config.registries]
-    resolved = resolve_dependencies([("@acme/hello", "*")], registries)
+    resolved = resolve_dependencies([("@acme/hello", "*")], RegistryRouter(config))
     adapter = create_adapter(platform, project)
     return install_packages(resolved, adapter, config, project)
 

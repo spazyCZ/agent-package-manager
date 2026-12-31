@@ -38,7 +38,7 @@ from aam_cli.core.workspace import (
     read_lock_file,
     write_lock_file,
 )
-from aam_cli.registry.factory import create_registry
+from aam_cli.registry.routing import RegistryRouter
 from aam_cli.services.source_service import VirtualPackage
 from aam_cli.utils.naming import parse_package_spec
 from aam_cli.utils.yaml_utils import dump_yaml
@@ -253,11 +253,10 @@ def _install_single_package(
     # Step 4: Resolve dependencies
     # -----
     constraint = pkg_version or "*"
-    registries = [create_registry(reg_source) for reg_source in config.registries]
-
     resolved = resolve_dependencies(
         [(pkg_name, constraint)],
-        registries,
+        RegistryRouter(config),
+        installed=read_lock_file(project_dir).packages,
     )
 
     # -----

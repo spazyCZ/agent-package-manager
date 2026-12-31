@@ -7,6 +7,7 @@ contract fails the test run.
 
 import hashlib
 import io
+import json
 import re
 import tarfile
 from pathlib import Path
@@ -26,18 +27,30 @@ def validate_contract(schema_name: str, body: Any) -> None:
     Draft202012Validator(schema).validate(body)
 
 
-def make_archive(name: str, version: str, files: dict[str, str] | None = None) -> bytes:
-    """Build a tar.gz package archive with an aam.yaml and one skill."""
+def make_archive(
+    name: str, version: str, files: dict[str, str] | None = None,
+    agent_json: dict[str, Any] | None = None, dependencies: dict[str, str] | None = None,
+) -> bytes:
+    """Build a tar.gz package archive with one skill and an aam.yaml.
+
+    With *agent_json* the manifest is a package.agent.json with these extra fields.
+    """
     short = name.split("/")[-1]
     files = files or {f"skills/{short}/SKILL.md": f"# {short} {version}\n"}
     manifest = (
         f"name: \"{name}\"\nversion: {version}\ndescription: Test package\nauthor: t\n"
         f"license: MIT\nartifacts:\n  skills:\n    - name: {short}\n"
         f"      path: skills/{short}/\n      description: A skill\n"
+        f"dependencies: {json.dumps(dependencies or {})}\n"
     )
+    manifest_name = "aam.yaml"
+    if agent_json is not None:
+        manifest_name = "package.agent.json"
+        body = {"name": name, "version": version, "dependencies": dependencies or {}, **agent_json}
+        manifest = json.dumps(body)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        for path, text in {"aam.yaml": manifest, **files}.items():
+        for path, text in {manifest_name: manifest, **files}.items():
             data = text.encode()
             info = tarfile.TarInfo(path)
             info.size = len(data)
@@ -58,13 +71,20 @@ class StubRegistry:
         self.omit_header = False
         self.redirect_download_to: str | None = None
         self.required_headers: dict[str, str] = {}
+        self.publish_error: tuple[int, str] | None = None
+        self.review_first = False  # accept a publish without listing the version
+        self.publish_checksum: str | None = None
 
     def add(
         self, name: str, version: str, yanked: bool = False, files: dict[str, str] | None = None,
-        latest: bool = True,
+        latest: bool = True, agent_json: dict[str, Any] | None = None,
+        dependencies: dict[str, str] | None = None, listed_dependencies: dict[str, str] | None = None,
     ) -> bytes:
-        data = make_archive(name, version, files)
-        self.packages.setdefault(name, {})[version] = {"data": data, "yanked": yanked}
+        data = make_archive(name, version, files, agent_json, dependencies)
+        self.packages.setdefault(name, {})[version] = {
+            "data": data, "yanked": yanked,
+            "dependencies": listed_dependencies or dependencies or {},
+        }
         if latest and not yanked:
             self.tags.setdefault(name, {})["latest"] = version
         return data
@@ -98,7 +118,7 @@ class StubRegistry:
             return self._err(404, "package_not_found", "Not found")
         rest = m.group(1)
         if rest is None:
-            return self._search(request)
+            return self._publish(request) if request.method == "POST" else self._search(request)
         parts = rest.split("/")
         name = "/".join(parts[:2]) if parts[0].startswith("@") else parts[0]
         tail = parts[2:] if parts[0].startswith("@") else parts[1:]
@@ -116,6 +136,34 @@ class StubRegistry:
         if len(tail) == 1:
             return self._version(name, version)
         return self._download(name, version)
+
+    def _publish(self, request: httpx.Request) -> httpx.Response:
+        if self.publish_error:
+            status, error = self.publish_error
+            return self._err(status, error, "refused by the registry")
+        assert request.headers["content-type"].startswith("multipart/form-data; boundary=")
+        boundary = request.headers["content-type"].split("boundary=")[1].encode()
+        part = request.content.split(b"--" + boundary)[1]
+        head, data = part.split(b"\r\n\r\n", 1)
+        assert b'name="archive"' in head
+        data = data.removesuffix(b"\r\n")
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+            member = next(m for m in tar if m.name in ("package.agent.json", "aam.yaml"))
+            manifest = yaml.safe_load(tar.extractfile(member).read())  # type: ignore[union-attr]
+        name, version = manifest["name"], manifest["version"]
+        if version in self.packages.get(name, {}):
+            return self._err(409, "version_exists", f"{name}@{version} already exists")
+        if not self.review_first:
+            self.packages.setdefault(name, {})[version] = {
+                "data": data, "yanked": False, "dependencies": manifest.get("dependencies") or {},
+            }
+        body = {
+            "name": name, "version": version, "published_at": "2026-01-01T00:00:00Z",
+            "checksum": {"sha256": self.publish_checksum or hashlib.sha256(data).hexdigest()},
+            "url": f"/api/v1/packages/{name}/{version}",
+        }
+        validate_contract("Published", body)
+        return self._json(201, body)
 
     def _summary(self, name: str) -> dict[str, Any]:
         return {
@@ -160,7 +208,7 @@ class StubRegistry:
             "name": name, "scope": name.split("/")[0][1:] if name.startswith("@") else "",
             "version": version, "description": "Test package", "author": "t", "license": "MIT",
             "repository": None, "published_at": "2026-01-01T00:00:00Z", "yanked": entry["yanked"],
-            "checksum": {"sha256": self._digest(name, version)}, "dependencies": {},
+            "checksum": {"sha256": self._digest(name, version)}, "dependencies": entry["dependencies"],
             "artifacts": {"agents": [], "skills": [{"name": name.split("/")[-1], "description": "A skill"}], "prompts": [], "instructions": []},
             "download_url": f"/api/v1/packages/{name}/{version}/download",
             "archive_size": len(entry["data"]),

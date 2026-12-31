@@ -17,14 +17,15 @@ from pathlib import Path
 
 import click
 from rich.console import Console
+from rich.text import Text
 
 from aam_cli.adapters.factory import create_adapter, is_supported_platform
 from aam_cli.core.config import AamConfig, load_config
+from aam_cli.core.deploy import check_components
 from aam_cli.core.installer import install_packages
-from aam_cli.core.manifest import load_manifest
+from aam_cli.core.manifest import find_manifest, load_manifest
 from aam_cli.core.platforms import PLATFORMS, normalize_platform
-from aam_cli.core.resolver import resolve_dependencies
-from aam_cli.core.safepath import UnsafePathError
+from aam_cli.core.resolver import PackageNotInRegistryError, resolve_dependencies
 from aam_cli.core.update import ForeignFilesError, LocalChangesError
 from aam_cli.core.workspace import (
     FileChecksums,
@@ -37,6 +38,8 @@ from aam_cli.core.workspace import (
 )
 from aam_cli.registry.errors import RegistryError
 from aam_cli.registry.factory import create_registry
+from aam_cli.registry.routing import RegistryRouter
+from aam_cli.services.checksum_service import compute_file_checksums
 from aam_cli.utils.archive import extract_archive
 from aam_cli.utils.checksum import calculate_sha256
 from aam_cli.utils.naming import parse_package_name, parse_package_spec, to_filesystem_name
@@ -210,9 +213,11 @@ def _read_file_checksums_from_package(
         does not contain per-file checksums.
     """
 
-    manifest_path = package_dir / "aam.yaml"
-    if not manifest_path.is_file():
+    manifest_path = find_manifest(package_dir)
+    if manifest_path is None:
         return None
+    if manifest_path.name != "aam.yaml":  # package.agent.json carries no checksums
+        return FileChecksums(algorithm="sha256", files=compute_file_checksums(package_dir))
 
     data = load_yaml_optional(manifest_path)
     if not data:
@@ -258,6 +263,10 @@ def _read_file_checksums_from_package(
 )
 @click.option("--dry-run", is_flag=True, help="Preview without installing")
 @click.option(
+    "--registry", "registry_name", default=None,
+    help="Install the package from this configured registry",
+)
+@click.option(
     "--skip-modified", is_flag=True,
     help="With --force: replace clean files, leave files you edited alone",
 )
@@ -277,6 +286,7 @@ def install(
     no_deploy: bool,
     force: bool,
     dry_run: bool,
+    registry_name: str | None,
     skip_modified: bool,
     overwrite_modified: bool,
     is_global: bool,
@@ -300,6 +310,7 @@ def install(
         aam install @author/my-agent
         aam install ./my-package/
         aam install my-package-1.0.0.aam
+        aam install @acme/review --registry corp
         aam install my-agent --no-deploy
         aam install my-agent --force
         aam install my-agent -g
@@ -369,6 +380,7 @@ def install(
         no_deploy,
         force,
         dry_run,
+        registry_name,
     )
 
 
@@ -470,13 +482,16 @@ def _install_from_registry_or_source(
     no_deploy: bool,
     force: bool,
     dry_run: bool,
+    registry_name: str | None = None,
 ) -> None:
-    """Install a package from registries, with source fallback.
+    """Install a package from its registry, with git-source fallback.
 
     Resolution order per spec 004 research.md R3:
       1. Qualified name (contains "/"): try source index directly
-      2. Registry lookup (unqualified): try configured registries
-      3. Source fallback (unqualified): try source artifact index
+      2. Registry lookup: the one registry the package belongs to
+         (``--registry``, scope mapping, default registry)
+      3. Source fallback: only for an unscoped name that this registry does
+         not have, and only without ``--registry``
     """
     # -----
     # Step 1: Qualified name (contains "/") — try source index first
@@ -538,39 +553,35 @@ def _install_from_registry_or_source(
         constraint = pkg_version or "*"
         console.print(f"Resolving {pkg_name}@{constraint}...")
 
-        registries = []
-        for reg_source in config.registries:
-            try:
-                registries.append(create_registry(reg_source))
-            except ValueError as exc:
-                # -----
-                # Skip unsupported registry types with a warning
-                # -----
-                logger.warning(
-                    f"Skipping registry '{reg_source.name}': {exc}"
-                )
-                console.print(
-                    f"[yellow]Warning:[/yellow] Skipping registry "
-                    f"'{reg_source.name}' — {exc}"
-                )
+        router = RegistryRouter(config)
+        may_use_sources = registry_name is None and not pkg_name.startswith("@")
+        usable = True
+        try:
+            router.client_for(pkg_name, registry_name)
+        except RegistryError as exc:
+            console.print("[red]Error:[/red]", Text(str(exc)))
+            ctx.exit(1)
+            return
+        except ValueError as exc:  # unsupported registry type
+            usable = False
+            if not may_use_sources:
+                console.print("[red]Error:[/red]", Text(str(exc)))
+                ctx.exit(1)
+                return
+            console.print("[yellow]Warning:[/yellow] Skipping the registry:", Text(str(exc)))
 
-        if not registries:
-            # -----
-            # All registries were unsupported — skip to source fallback
-            # -----
-            logger.debug(
-                "No usable registries after filtering, "
-                "falling through to source"
-            )
-        else:
+        if usable:
             try:
                 resolved = resolve_dependencies(
                     [(pkg_name, constraint)],
-                    registries,
+                    router,
+                    installed=read_lock_file(project_dir).packages,
+                    root_registry=registry_name,
                 )
 
                 for pkg in resolved:
-                    console.print(f"  + {pkg.name}@{pkg.version}")
+                    mark = "=" if pkg.keep else "+"
+                    console.print(f"  {mark} {pkg.name}@{pkg.version} [dim]({pkg.source})[/dim]")
 
                 if dry_run:
                     console.print(
@@ -635,24 +646,18 @@ def _install_from_registry_or_source(
                 ctx.exit(1)
                 return
 
-            except RegistryError as exc:
-                console.print(f"[red]Error:[/red] {exc}")
+            except PackageNotInRegistryError as exc:
+                if not may_use_sources or exc.package != pkg_name:
+                    console.print("[red]Error:[/red]", Text(str(exc)))
+                    ctx.exit(1)
+                    return
+                logger.debug(f"'{pkg_name}' is not in its registry, trying git sources")
+
+            except (RegistryError, ValueError) as exc:
+                # Includes an unsafe path and an invalid manifest or constraint
+                console.print("[red]Error:[/red]", Text(str(exc)))
                 ctx.exit(1)
                 return
-
-            except UnsafePathError as exc:
-                console.print(f"[red]Error:[/red] {exc}")
-                ctx.exit(1)
-                return
-
-            except ValueError:
-                # -----
-                # Registry resolution failed — fall through to source
-                # -----
-                logger.debug(
-                    f"Registry resolution failed for '{pkg_name}', "
-                    f"trying source fallback"
-                )
 
     # -----
     # Step 4: Source fallback for unqualified names
@@ -764,8 +769,10 @@ def _install_from_directory(
     """Install a package from a local directory (FR-017)."""
     try:
         manifest = load_manifest(source_dir)
+        if not no_deploy:
+            check_components(manifest)
     except (FileNotFoundError, Exception) as exc:
-        console.print(f"[red]Error:[/red] {exc}")
+        console.print("[red]Error:[/red]", Text(str(exc)))
         ctx.exit(1)
         return
 
@@ -872,6 +879,8 @@ def _install_from_archive(
 
         try:
             manifest = load_manifest(tmp_path)
+            if not no_deploy:
+                check_components(manifest)
         except (FileNotFoundError, Exception) as exc:
             console.print(f"[red]Error:[/red] {exc}")
             ctx.exit(1)

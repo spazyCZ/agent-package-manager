@@ -9,7 +9,8 @@ Supported constraint formats:
   - ``^1.0.0``           → compatible (>=1.0.0, <2.0.0)
   - ``~1.0.0``           → approximate (>=1.0.0, <1.1.0)
   - ``*``                → any version
-  - ``>=1.0.0,<2.0.0``   → range (comma-separated)
+  - ``^1.3``, ``~1.2``    → missing parts count as 0
+  - ``>=1.0.0,<2.0.0``   → range (separated by commas or spaces)
 
 Decision reference: R-003 in research.md.
 """
@@ -42,7 +43,7 @@ logger = logging.getLogger(__name__)
 ################################################################################
 
 # Pattern for matching version strings (MAJOR.MINOR.PATCH with optional pre-release)
-_SEMVER_PATTERN = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
+_SEMVER_PATTERN = re.compile(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?")
 
 ################################################################################
 #                                                                              #
@@ -106,11 +107,11 @@ def _expand_caret(version_str: str) -> tuple[str, str]:
             f"Cannot parse caret constraint '^{version_str}': expected MAJOR.MINOR.PATCH"
         )
 
-    major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    major, minor, patch = (int(g or 0) for g in match.groups())
 
-    if major != 0:
+    if major != 0 or match.group(2) is None:
         upper = f"{major + 1}.0.0"
-    elif minor != 0:
+    elif minor != 0 or match.group(3) is None:
         upper = f"0.{minor + 1}.0"
     else:
         upper = f"0.0.{patch + 1}"
@@ -135,8 +136,8 @@ def _expand_tilde(version_str: str) -> tuple[str, str]:
             f"Cannot parse tilde constraint '~{version_str}': expected MAJOR.MINOR.PATCH"
         )
 
-    major, minor, _patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
-    upper = f"{major}.{minor + 1}.0"
+    major, minor = int(match.group(1)), int(match.group(2) or 0)
+    upper = f"{major + 1}.0.0" if match.group(2) is None else f"{major}.{minor + 1}.0"
 
     return version_str, upper
 
@@ -197,10 +198,10 @@ def parse_constraint(constraint_str: str) -> list[VersionConstraint]:
         ]
 
     # -----
-    # Comma-separated sub-constraints (e.g. ">=1.0.0,<2.0.0")
+    # Sub-constraints separated by commas or spaces (">=1.0.0,<2.0.0", ">=1.0.0 <2.0.0")
     # -----
     constraints: list[VersionConstraint] = []
-    parts = [p.strip() for p in stripped.split(",") if p.strip()]
+    parts = [p.strip() for p in re.split(r",|\s+(?=[<>=])", stripped) if p.strip()]
 
     for part in parts:
         constraints.append(_parse_single_constraint(part))
@@ -305,7 +306,7 @@ def find_best_match(
     # -----
     # Parse and filter matching versions, then sort descending
     # -----
-    matching: list[Version] = []
+    matching: list[tuple[Version, str]] = []
     for ver_str in available_versions:
         try:
             ver = parse_version(ver_str)
@@ -314,7 +315,7 @@ def find_best_match(
             continue
 
         if version_matches(ver, constraints):
-            matching.append(ver)
+            matching.append((ver, ver_str))
 
     if not matching:
         logger.debug(f"No matching version found for constraint '{constraint_str}'")
@@ -323,6 +324,9 @@ def find_best_match(
     # -----
     # Return the highest matching version
     # -----
-    best = max(matching)
+    # Pre-releases only count when nothing else matches. The registry's own
+    # spelling is returned, because it is what the registry can look up.
+    stable = [m for m in matching if not m[0].is_prerelease]
+    best = max(stable or matching)[1]
     logger.debug(f"Best match: {best}")
-    return str(best)
+    return best

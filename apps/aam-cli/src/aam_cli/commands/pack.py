@@ -19,8 +19,9 @@ from pathlib import Path
 import click
 from rich.console import Console
 
-from aam_cli.core.manifest import load_manifest
+from aam_cli.core.manifest import find_manifest, load_manifest
 from aam_cli.services.checksum_service import compute_file_checksums
+from aam_cli.services.publish_service import archive_file_name
 from aam_cli.utils.archive import create_archive
 from aam_cli.utils.checksum import calculate_sha256
 from aam_cli.utils.yaml_utils import dump_yaml, load_yaml
@@ -64,7 +65,7 @@ def pack(ctx: click.Context, path: str) -> None:
         manifest = load_manifest(pkg_path)
     except FileNotFoundError:
         console.print(
-            "[red]Error:[/red] No aam.yaml found. Run 'aam init' or 'aam create-package' first."
+            "[red]Error:[/red] No package.agent.json or aam.yaml found. Run 'aam init' or 'aam create-package' first."
         )
         ctx.exit(1)
         return
@@ -98,8 +99,13 @@ def pack(ctx: click.Context, path: str) -> None:
     # -----
     # Step 3: Compute per-file SHA-256 checksums for integrity tracking
     # -----
-    console.print("  Computing per-file checksums...")
-    file_checksums = compute_file_checksums(pkg_path)
+    # package.agent.json is never rewritten: only aam.yaml carries the checksums.
+    # -----
+    manifest_path = find_manifest(pkg_path)
+    file_checksums: dict[str, str] = {}
+    if manifest_path is not None and manifest_path.name == "aam.yaml":
+        console.print("  Computing per-file checksums...")
+        file_checksums = compute_file_checksums(pkg_path)
 
     if file_checksums:
         # -----
@@ -124,16 +130,14 @@ def pack(ctx: click.Context, path: str) -> None:
     # -----
     # Step 4: Log what's being added
     # -----
-    console.print("  Adding aam.yaml")
+    console.print(f"  Adding {manifest_path.name if manifest_path else 'manifest'}")
     for _artifact_type, ref in manifest.all_artifacts:
         console.print(f"  Adding {ref.path}")
 
     # -----
     # Step 5: Create the archive
     # -----
-    archive_name = f"{manifest.base_name}-{manifest.version}.aam"
-    if manifest.scope:
-        archive_name = f"{manifest.scope}-{manifest.base_name}-{manifest.version}.aam"
+    archive_name = archive_file_name(manifest)
 
     output_path = pkg_path / archive_name
 

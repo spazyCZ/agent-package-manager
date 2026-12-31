@@ -54,7 +54,17 @@ class VersionInfo(BaseModel):
     checksum: str = ""  # sha256:<hex>; empty when the registry lists no checksum here
     size: int = 0  # bytes
     dependencies: dict[str, str] = {}  # name -> constraint
+    dependency_registries: dict[str, str] = {}  # name -> explicit registry, if any
     yanked: bool = False
+
+
+class PublishReceipt(BaseModel):
+    """What a registry answered to an accepted publish."""
+
+    name: str
+    version: str
+    checksum: str  # sha256:<hex>
+    listed: bool | None = None  # Visible to the publisher right away; None = unknown
 
 
 class PackageMetadata(BaseModel):
@@ -125,6 +135,14 @@ class Registry(Protocol):
         """
         ...
 
+    def get_version(self, name: str, version: str) -> VersionInfo:
+        """Metadata of one version, including its checksum and dependencies.
+
+        Raises:
+            KeyError: If the package or version does not exist.
+        """
+        ...
+
     def download(self, name: str, version: str, dest: Path) -> Path:
         """Download a specific package version.
 
@@ -141,7 +159,7 @@ class Registry(Protocol):
         """
         ...
 
-    def publish(self, archive_path: Path) -> None:
+    def publish(self, archive_path: Path) -> PublishReceipt | None:
         """Publish a package archive to this registry.
 
         Args:

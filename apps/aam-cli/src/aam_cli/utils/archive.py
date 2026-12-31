@@ -54,21 +54,56 @@ ARCHIVE_EXTENSION: str = ".aam"
 ################################################################################
 
 
+_NEVER_PACKED_FILES = {".DS_Store", "Thumbs.db", "package.agent.lock"}
+
+
+def _looks_secret(arcname: str) -> bool:
+    name = arcname.rsplit("/", 1)[-1].lower()
+    return (
+        name == ".env"
+        or (name.startswith(".env.") and name not in (".env.example", ".env.sample"))
+        or name.endswith((".pem", ".key", ".p12", ".pfx"))
+        or name in ("id_rsa", "id_ed25519", ".npmrc", ".pypirc", "credentials.json")
+    )
+
+
+def _write_reproducible(output_path: Path, files: list[tuple[Path, str]]) -> None:
+    """Write a tar.gz whose bytes depend only on the content of *files*."""
+    stamp = int(os.environ.get("SOURCE_DATE_EPOCH") or 0)
+
+    def normalize(info: tarfile.TarInfo) -> tarfile.TarInfo:
+        info.uid = info.gid = 0
+        info.uname = info.gname = ""
+        info.mtime = stamp
+        return info
+
+    with (
+        open(output_path, "wb") as raw,
+        gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=stamp) as zipped,
+        tarfile.open(fileobj=zipped, mode="w", format=tarfile.PAX_FORMAT) as tar,
+    ):
+        for full_path, arcname in files:
+            tar.add(full_path, arcname=arcname, filter=normalize)
+
+
 def create_archive(source_dir: Path, output_path: Path) -> Path:
     """Create a gzipped tar archive from a package directory.
 
     The archive includes all files under *source_dir* relative to
-    *source_dir* itself (so ``aam.yaml`` appears at the archive root).
+    *source_dir* itself (so the manifest appears at the archive root).
+    Earlier ``.aam`` archives in the package root are left out. For a package
+    with ``package.agent.json`` its ``files`` patterns apply, and the archive
+    is reproducible: the same files give the same bytes.
 
     Args:
-        source_dir: Directory containing the package (must contain ``aam.yaml``).
+        source_dir: Directory containing the package (must contain a manifest).
         output_path: Target path for the ``.aam`` file.
 
     Returns:
         The path to the created archive.
 
     Raises:
-        FileNotFoundError: If *source_dir* does not exist or has no ``aam.yaml``.
+        FileNotFoundError: If *source_dir* does not exist or has no manifest.
         ValueError: If the archive exceeds the 50 MB limit or contains
             unsafe entries (symlinks outside package, absolute paths).
     """
@@ -80,10 +115,12 @@ def create_archive(source_dir: Path, output_path: Path) -> Path:
     if not source_dir.is_dir():
         raise FileNotFoundError(f"Source directory not found: {source_dir}")
 
-    manifest_path = source_dir / "aam.yaml"
-    if not manifest_path.is_file():
+    from aam_cli.core.manifest import find_manifest
+
+    manifest_path = find_manifest(source_dir)
+    if manifest_path is None:
         raise FileNotFoundError(
-            f"No aam.yaml found in {source_dir}. Run 'aam create-package' or 'aam init' first."
+            f"No package.agent.json or aam.yaml found in {source_dir}. Run 'aam create-package' or 'aam init' first."
         )
 
     # -----
@@ -104,6 +141,10 @@ def create_archive(source_dir: Path, output_path: Path) -> Path:
             if d
             not in {
                 ".git",
+                ".hg",
+                ".svn",
+                ".aam",
+                ".agent-packages",
                 "node_modules",
                 ".venv",
                 "venv",
@@ -119,7 +160,12 @@ def create_archive(source_dir: Path, output_path: Path) -> Path:
         for filename in filenames:
             full_path = root_path / filename
             rel_path = full_path.relative_to(source_dir)
-            arcname = str(rel_path)
+            arcname = rel_path.as_posix()
+
+            if arcname in _NEVER_PACKED_FILES or (
+                root_path == source_dir and filename.endswith(ARCHIVE_EXTENSION)
+            ):
+                continue
 
             # -----
             # Security: reject absolute paths in the archive
@@ -139,6 +185,18 @@ def create_archive(source_dir: Path, output_path: Path) -> Path:
 
             files_to_add.append((full_path, arcname))
 
+    if manifest_path.name == "package.agent.json":
+        from aam_cli.core.agent_manifest import select_files
+
+        selected = set(select_files(source_dir, [arcname for _, arcname in files_to_add]))
+        files_to_add = sorted(
+            (item for item in files_to_add if item[1] in selected), key=lambda item: item[1]
+        )
+
+    for _, arcname in files_to_add:
+        if _looks_secret(arcname):
+            logger.warning(f"The archive contains {arcname}, which may hold secrets")
+
     logger.debug(f"Collected {len(files_to_add)} files for archive")
 
     # -----
@@ -146,9 +204,12 @@ def create_archive(source_dir: Path, output_path: Path) -> Path:
     # -----
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with tarfile.open(output_path, "w:gz") as tar:
-        for full_path, arcname in files_to_add:
-            tar.add(full_path, arcname=arcname)
+    if manifest_path.name == "package.agent.json":
+        _write_reproducible(output_path, files_to_add)
+    else:
+        with tarfile.open(output_path, "w:gz") as tar:
+            for full_path, arcname in files_to_add:
+                tar.add(full_path, arcname=arcname)
 
     # -----
     # Step 4: Enforce 50 MB size limit (FR-012)

@@ -14,10 +14,12 @@ from pathlib import Path
 
 import click
 from rich.console import Console
+from rich.text import Text
 
 from aam_cli.core.config import load_config
 from aam_cli.core.manifest import load_manifest
-from aam_cli.registry.factory import create_registry
+from aam_cli.registry.errors import RegistryError
+from aam_cli.services.publish_service import find_publishable_archive, publish_archive
 from aam_cli.utils.checksum import calculate_sha256
 
 ################################################################################
@@ -54,7 +56,8 @@ def publish(
 ) -> None:
     """Publish a packed archive to a registry.
 
-    Must be run from the package directory containing ``aam.yaml``.
+    Must be run from the package directory containing the manifest
+    (``package.agent.json`` or ``aam.yaml``).
     The ``.aam`` archive must exist (run ``aam pack`` first).
 
     Examples::
@@ -74,7 +77,7 @@ def publish(
         manifest = load_manifest(pkg_path)
     except FileNotFoundError:
         console.print(
-            "[red]Error:[/red] No aam.yaml found. Run 'aam init' or 'aam create-package' first."
+            "[red]Error:[/red] No package.agent.json or aam.yaml found. Run 'aam init' or 'aam create-package' first."
         )
         ctx.exit(1)
         return
@@ -86,13 +89,12 @@ def publish(
     # -----
     # Step 2: Find the .aam archive
     # -----
-    archive_candidates = list(pkg_path.glob("*.aam"))
-    if not archive_candidates:
-        console.print("[red]Error:[/red] No archive found. Run 'aam pack' first.")
+    try:
+        archive_path = find_publishable_archive(pkg_path, manifest)
+    except ValueError as exc:
+        console.print("[red]Error:[/red]", Text(str(exc)))
         ctx.exit(1)
         return
-
-    archive_path = archive_candidates[0]  # Take the first match
 
     # -----
     # Step 3: Get the target registry
@@ -134,11 +136,20 @@ def publish(
     # Step 5: Publish
     # -----
     try:
-        reg = create_registry(reg_source)
-        reg.publish(archive_path)
-    except ValueError as exc:
-        console.print(f"[red]Error:[/red] {exc}")
+        receipt = publish_archive(reg_source, archive_path, manifest, tag)
+    except (ValueError, RegistryError) as exc:
+        console.print("[red]Error:[/red]", Text(str(exc)))
         ctx.exit(1)
+        return
+
+    if receipt is not None:
+        console.print("  [green]✓[/green] Uploaded; the registry confirmed the checksum")
+        console.print(f"\n[green]✓[/green] Published {receipt.name}@{receipt.version}")
+        if receipt.listed is False:
+            console.print(
+                "[yellow]Note:[/yellow] the version is not visible in the registry yet. "
+                "The registry may have to check or approve it first."
+            )
         return
 
     console.print("  [green]✓[/green] Copied to registry")

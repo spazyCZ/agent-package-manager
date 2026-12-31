@@ -387,13 +387,30 @@ graph TB
 
 ### Registry Resolution Order
 
-When resolving a package, AAM searches registries in order:
+Every package comes from exactly one registry, chosen in this order:
 
-1. **Local install cache** — `.aam/packages/` (already installed)
-2. **User-configured registries** — In `~/.aam/config.yaml` order
-3. **Default community registry** — `aam-central`
+1. **Explicit registry** — `aam install NAME --registry corp`, or `registry` on a dependency
+2. **Scope mapping** — the registry added with `aam registry add ... --scope @acme`
+3. **Default registry** — the one marked `default: true`, or the first one configured
+
+If that registry does not have the package or a matching version, the install fails. AAM does not look
+for a package of the same name in another registry. Dependencies follow the same rules (`--registry`
+applies only to the package you name).
 
 ```yaml
+registries:
+  - name: corp
+    url: https://registry.example.com
+    type: http
+    scopes: ["@acme"]
+  - name: public
+    url: https://public.example.com
+    type: http
+    default: true
+```
+
+An unscoped name that the default registry does not have is still looked up in your git sources.
+
 # ~/.aam/config.yaml
 registries:
   - name: corporate

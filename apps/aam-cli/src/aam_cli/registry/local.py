@@ -155,6 +155,13 @@ class LocalRegistry:
         metadata = self.get_metadata(name)
         return [v.version for v in metadata.versions]
 
+    def get_version(self, name: str, version: str) -> VersionInfo:
+        """Metadata of one version. Raises ``KeyError`` if it does not exist."""
+        for info in self.get_metadata(name).versions:
+            if info.version == version:
+                return info
+        raise KeyError(f"Version {version} of '{name}' not found in registry '{self.name}'")
+
     def download(self, name: str, version: str, dest: Path) -> Path:
         """Copy a package archive to a destination directory.
 
@@ -186,7 +193,7 @@ class LocalRegistry:
         """Publish a package archive to this registry.
 
         Steps:
-          1. Extract the archive to read aam.yaml
+          1. Extract the archive to read its manifest
           2. Copy the archive to packages/<name>/versions/<ver>.aam
           3. Update metadata.yaml
           4. Rebuild index.yaml
@@ -204,7 +211,7 @@ class LocalRegistry:
             raise FileNotFoundError(f"Archive not found: {archive_path}")
 
         # -----
-        # Step 1: Extract to a temp directory to read aam.yaml
+        # Step 1: Extract to a temp directory to read the manifest
         # -----
         import tempfile
 
@@ -224,7 +231,7 @@ class LocalRegistry:
         if version_archive.is_file():
             raise ValueError(
                 f"{manifest.name}@{manifest.version} already published. "
-                "Bump the version in aam.yaml."
+                "Bump the version in the manifest."
             )
 
         # -----
@@ -377,6 +384,8 @@ class LocalRegistry:
             "size": size,
             "dependencies": manifest.dependencies,
         }
+        if manifest.dependency_registries:
+            version_entry["dependency_registries"] = manifest.dependency_registries
         data.setdefault("versions", []).append(version_entry)
 
         # -----

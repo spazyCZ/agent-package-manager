@@ -21,9 +21,13 @@ from typing import Any
 
 from packaging.version import InvalidVersion, Version
 
+from aam_cli.adapters.factory import create_adapter
 from aam_cli.core.config import AamConfig
 from aam_cli.core.deploy import StagedEntry, current_sha256, stage_package
+from aam_cli.core.installer import install_packages
+from aam_cli.core.manifest import load_manifest
 from aam_cli.core.platforms import normalize_platform
+from aam_cli.core.resolver import DependencyConflictError, ResolvedPackage, resolve_dependencies
 from aam_cli.core.safepath import check_package_paths, check_workspace
 from aam_cli.core.transaction import RecoveryIncompleteError, Transaction, check_no_pending_recovery
 from aam_cli.core.update import (
@@ -50,6 +54,7 @@ from aam_cli.core.workspace import (
 from aam_cli.registry.base import Registry
 from aam_cli.registry.errors import RegistryError
 from aam_cli.registry.factory import create_registry
+from aam_cli.registry.routing import RegistryRouter
 from aam_cli.utils.archive import extract_archive_checked as extract_archive
 from aam_cli.utils.naming import parse_package_name, to_filesystem_name
 
@@ -109,7 +114,7 @@ class PackageReport:
     registry: str
     installed: str
     target: str | None = None
-    status: str = "up_to_date"  # update | up_to_date | major | unavailable | yanked | failed
+    status: str = "up_to_date"  # update | up_to_date | major | unavailable | yanked | held | failed
     reason: str = ""
     pairs: list[PairReport] = field(default_factory=list)
 
@@ -337,12 +342,16 @@ def run_update(
 
     todo = registry_packages(config, lock.packages, names)
     for index, (name, rec, registry) in enumerate(todo):
+        rec = lock.packages.get(name, rec)  # an earlier update may have moved it as a dependency
         report = PackageReport(name=name, registry=rec.source, installed=rec.version)
         reports.append(report)
         keep_staging = False
         try:
             _update_one(project_dir, packages_dir, lock, name, rec, registry, config, report,
                         platform, to, allow_major, dry_run, mode)
+        except DependencyConflictError as exc:
+            report.status = "held"
+            report.reason = str(exc)
         except RegistryError as exc:
             report.status = "failed"
             report.reason = str(exc)
@@ -394,6 +403,20 @@ def _update_one(
     if target.status != "update" or target.version is None:
         return
 
+    # Raises when another installed package does not allow this version, or when
+    # a dependency of the new version cannot be resolved.
+    needed = [
+        pkg
+        for pkg in resolve_dependencies(
+            [(name, f"=={target.version}")], RegistryRouter(config),
+            installed=lock.packages, root_registry=rec.source,
+        )
+        if pkg.name != name and not pkg.keep
+    ]
+    if needed:
+        names = ", ".join(f"{pkg.name}@{pkg.version}" for pkg in needed)
+        report.reason = f"{report.reason} Dependencies to install: {names}".strip()
+
     scope, base = parse_package_name(name)
     fs_name = to_filesystem_name(scope, base)
     check_package_paths(project_dir, fs_name, target.version)
@@ -424,6 +447,15 @@ def _update_one(
     # Everything the commit phase needs from the registry is fetched first
     # -----
     checksum = _checksum(registry, name, target.version)
+    dependencies = dict(load_manifest(new_dir).dependencies)
+    will_apply = any(
+        (pair.harness in rec.harnesses or mode == "force")
+        and not (mode == "refuse" and refusing_changes(pair.changes))
+        for pair in report.pairs
+    )
+    if needed and will_apply:
+        _install_needed(needed, [p.harness for p in report.pairs], config, project_dir, mode)
+        lock.packages = read_lock_file(project_dir).packages
 
     # -----
     # Commit phase: one transaction. The live lock is changed only after it is
@@ -463,6 +495,7 @@ def _update_one(
                 p.status in ("updated", "partial") for p in report.pairs
             ):
                 candidate.checksum = checksum or candidate.checksum
+                candidate.dependencies = dependencies
             published = lock.model_copy(deep=True)
             published.packages[name] = candidate
             write_lock_file(published, project_dir)
@@ -477,6 +510,26 @@ def _update_one(
         if failure is exc:
             raise
         raise failure from exc
+
+
+def _install_needed(
+    needed: list[ResolvedPackage],
+    harnesses: list[str],
+    config: AamConfig,
+    project_dir: Path,
+    mode: Mode,
+) -> None:
+    """Install dependencies of a new version before the version itself."""
+    for harness in harnesses:
+        try:
+            install_packages(
+                needed, create_adapter(harness, project_dir), config, project_dir,
+                local_changes=mode, keep_staging=True,
+            )
+        except LocalChangesError as exc:
+            raise RegistryError(
+                "AAM_LOCAL_CHANGES", f"A dependency has files that were changed locally: {exc}"
+            ) from exc
 
 
 def _checksum(registry: Registry, name: str, version: str) -> str:

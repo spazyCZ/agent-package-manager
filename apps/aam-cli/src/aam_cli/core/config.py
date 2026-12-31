@@ -16,6 +16,7 @@ Decision reference: plan.md Key Decision 6.
 ################################################################################
 
 import logging
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -59,6 +60,18 @@ class RegistrySource(BaseModel):
     url: str  # file:///path or https://...
     type: str = "local"  # local, git, http
     default: bool = False
+    scopes: list[str] = []  # Package scopes that come from this registry, e.g. ["@acme"]
+
+    @field_validator("scopes")
+    @classmethod
+    def _canonical_scopes(cls, v: list[str]) -> list[str]:
+        from aam_cli.utils.naming import SCOPE_REGEX
+
+        scopes = [f"@{s.removeprefix('@')}" for s in v]
+        for scope in scopes:
+            if not re.match(SCOPE_REGEX, scope[1:]):
+                raise ValueError(f"Invalid scope '{scope}'")
+        return list(dict.fromkeys(scopes))
 
     # -----
     # HTTP registry settings (all optional; 0.1.0 files load unchanged)
@@ -123,6 +136,18 @@ class AamConfig(BaseModel):
     security: SecurityConfig = SecurityConfig()
     author: AuthorConfig = AuthorConfig()
     publish: PublishConfig = PublishConfig()
+
+    @field_validator("registries")
+    @classmethod
+    def _one_registry_per_scope(cls, v: list[RegistrySource]) -> list[RegistrySource]:
+        owner: dict[str, str] = {}
+        for source in v:
+            for scope in source.scopes:
+                if owner.setdefault(scope, source.name) != source.name:
+                    raise ValueError(
+                        f"Scope {scope} is mapped to both '{owner[scope]}' and '{source.name}'"
+                    )
+        return v
 
     @field_validator("default_platform")
     @classmethod
